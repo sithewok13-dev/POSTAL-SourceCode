@@ -404,7 +404,8 @@ enum { PHOTO_NONE = 0, PHOTO_ONE };
 static int		s_iPhoto		= PHOTO_NONE;	// a grab wanted on the next frame shown
 static bool		s_bCrossNow = false, s_bCanExecNow = false, s_bAliveNow = false;	// PlayFrame's findings, for Present
 static int16_t		s_sCrossSceneX = 0, s_sCrossSceneY = 0;	// the aim point in the scene
-static bool		s_bCrossOnTarget = false;	// ...on someone (Target mode)
+static bool		s_bCrossOnTarget = false;	// Target mode: something a bullet would hit...
+static int16_t		s_sTargetSceneX = 0, s_sTargetSceneY = 0;	// ...here
 static CCamera*	s_pcamera		= NULL;		// the play camera, valid while s_prealm is
 
 // Saves pixels (0xAARRGGBB, top row first) as a photo of one kind
@@ -510,7 +511,9 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		const int iCross = IOSTouch_CrosshairMode();
 		if (iCross != IOSTOUCH_CROSS_OFF)
 			{
-			s_bCrossOnTarget = pdude->IOS_AimPoint(iCross == IOSTOUCH_CROSS_TARGET, &s_sCrossSceneX, &s_sCrossSceneY);
+			pdude->IOS_AimPoint(false, &s_sCrossSceneX, &s_sCrossSceneY);	// (the fixed spot: the fallback)
+			s_bCrossOnTarget = iCross == IOSTOUCH_CROSS_TARGET
+				&& pdude->IOS_AimPoint(true, &s_sTargetSceneX, &s_sTargetSceneY);
 			s_bCrossNow = true;
 			}
 		}
@@ -620,15 +623,22 @@ void IOSGame_Present(void* pSDLWindow)
 		&& s_pcamera->m_pimFilm->m_sWidth > 0 && s_pcamera->m_pimFilm->m_sHeight > 0)
 		{
 		// (the camera is the play info's and lives until IOSGame_LevelGone; the film is
-		// the whole screen in full-screen play)
-		const float fX = (float)(s_sCrossSceneX - s_pcamera->m_sScene2FilmX) / (float)s_pcamera->m_pimFilm->m_sWidth;
-		const float fY = (float)(s_sCrossSceneY - s_pcamera->m_sScene2FilmY) / (float)s_pcamera->m_pimFilm->m_sHeight;
-		if (fX >= 0.0f && fX <= 1.0f && fY >= 0.0f && fY <= 1.0f)
+		// the whole screen in full-screen play). The target if it's on the screen, else
+		// the fixed spot.
+		const float fW = (float)s_pcamera->m_pimFilm->m_sWidth, fH = (float)s_pcamera->m_pimFilm->m_sHeight;
+		for (int iTry = s_bCrossOnTarget ? 0 : 1; iTry < 2 && !hud.bCrosshair; iTry++)
 			{
-			hud.bCrosshair = 1;
-			hud.fCrossX = fX;
-			hud.fCrossY = fY;
-			hud.bCrossOnTarget = s_bCrossOnTarget ? 1 : 0;
+			const int16_t sX = iTry == 0 ? s_sTargetSceneX : s_sCrossSceneX;
+			const int16_t sY = iTry == 0 ? s_sTargetSceneY : s_sCrossSceneY;
+			const float fX = (float)(sX - s_pcamera->m_sScene2FilmX) / fW;
+			const float fY = (float)(sY - s_pcamera->m_sScene2FilmY) / fH;
+			if (fX >= 0.0f && fX <= 1.0f && fY >= 0.0f && fY <= 1.0f)
+				{
+				hud.bCrosshair = 1;
+				hud.fCrossX = fX;
+				hud.fCrossY = fY;
+				hud.bCrossOnTarget = iTry == 0 ? 1 : 0;
+				}
 			}
 		hud.bFiring = (s_in.ulButtons & IOSTOUCH_FIRE) ? 1 : 0;
 		}
