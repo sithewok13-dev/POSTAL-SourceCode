@@ -34,6 +34,7 @@ static const IOSTouchButton _aButtonDefs[BTN_COUNT] = {
   [BTN_TRAY_CHEAT]  = { "CHEAT",       KIND_TRAY,      IOSTOUCH_REQ_CHEAT,     0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_SLOW]   = { "SLOW",        KIND_TRAY,      IOSTOUCH_REQ_SLOWMO,    0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_CAMERA] = { "",            KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
+  [BTN_TRAY_AIM]    = { "AIM",         KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_FPS]    = { "FPS",         KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_KEYS]   = { "",            KIND_TRAY,      IOSTOUCH_REQ_KEYBOARD,  0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
 };
@@ -112,6 +113,7 @@ static void Init(void)
   }
   C.bShowCamera = 1;
   C.bShowCheat = 0;
+  C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
   C.iFpsShown = -1;
   C.iMode = IOSTOUCH_HIDDEN;
   C.iWheelHot = -1;
@@ -645,6 +647,13 @@ static void UseTrayButton(int b, double now)
   case BTN_TRAY_CAMERA:
     C.bShowCamera = !C.bShowCamera;
     PlaceTopRow();
+    return;
+  case BTN_TRAY_AIM:
+    /* the crosshair mode: target -> fixed -> off -> target (the game reads it; stays open) */
+    C.iCrosshairMode = (IOSTouchCore_CrosshairMode() + 1) % 3;
+    IOSTouchCore_ShowMessage(C.iCrosshairMode == IOSTOUCH_CROSS_TARGET ? "Crosshair: Target (locks onto who you'd hit)"
+                             : C.iCrosshairMode == IOSTOUCH_CROSS_FIXED ? "Crosshair: Fixed (always ahead of him)"
+                             : "Crosshair: Off", 0, now);
     return;
   case BTN_TRAY_FOLLOW:
     _ulRequests |= IOSTOUCH_REQ_FOLLOW;
@@ -1515,10 +1524,18 @@ int IOSTouchCore_CrosshairShows(double *pfX, double *pfY)
   Init();
   const double fx = C.hud.fCrossX, fy = C.hud.fCrossY;
   if (C.iMode != IOSTOUCH_GAMEPLAY || !C.hud.bCrosshair || C.bWheelOpen || C.bLevelListOpen) return 0;
+  if (IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_OFF) return 0; /* (whatever the game sends) */
   if (!(fx >= 0.0 && fx <= 1.0 && fy >= 0.0 && fy <= 1.0)) return 0; /* (off the screen, or not a number) */
   if (pfX) *pfX = fx * C.W;
   if (pfY) *pfY = fy * C.H;
   return 1;
+}
+
+int IOSTouchCore_CrosshairMode(void)
+{
+  Init();
+  const int m = C.iCrosshairMode;
+  return (m == IOSTOUCH_CROSS_FIXED || m == IOSTOUCH_CROSS_OFF) ? m : IOSTOUCH_CROSS_TARGET; /* (a bad value: the default) */
 }
 
 int IOSTouchCore_HoldsGame(void)
@@ -1612,6 +1629,7 @@ int IOSTouchCore_IsOn(int b)
   case BTN_TRAY_FPS: return C.bShowFps;
   case BTN_TRAY_SLOW: return C.hud.iSlowMo != 0;
   case BTN_TRAY_CAMERA: return C.bShowCamera;
+  case BTN_TRAY_AIM: return IOSTouchCore_CrosshairMode() != IOSTOUCH_CROSS_OFF;
   case BTN_TRAY_CHEAT: return C.hud.bCheatOn;
   case BTN_TRAY_FOLLOW: return C.hud.bFollowing;
   case BTN_CHEAT: return C.hud.bCheatOn;
@@ -1623,6 +1641,11 @@ const char *IOSTouchCore_Label(int b, char *buf, int size)
 {
   if (b == BTN_TRAY_SLOW) {
     snprintf(buf, (size_t)size, "%s", C.hud.iSlowMo >= 4 ? "SLOW \xC2\xBC" : (C.hud.iSlowMo ? "SLOW \xC2\xBD" : "SLOW")); /* 1/4, 1/2 */
+    return buf;
+  }
+  if (b == BTN_TRAY_AIM) {
+    const int m = IOSTouchCore_CrosshairMode(); /* (two lines in the round button) */
+    snprintf(buf, (size_t)size, "%s", m == IOSTOUCH_CROSS_FIXED ? "AIM\nFIXED" : (m == IOSTOUCH_CROSS_OFF ? "AIM\nOFF" : "AIM\nLOCK"));
     return buf;
   }
   if (b == BTN_SLOWMO) {

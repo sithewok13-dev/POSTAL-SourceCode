@@ -839,12 +839,28 @@ class CDude : public CCharacter
 		// Added: iOS: where the game's targeting marker points (ShowTarget's spot: 100
 		// units ahead along his facing, at gun height), in scene coordinates, for the
 		// touch overlay's bigger crosshair (ShowTarget hides the small original on iOS).
-		void IOS_AimPoint(int16_t* psX, int16_t* psY)
+		// bTarget: if someone is in his line of fire, the spot is on them instead (the
+		// original 1997 targeting aid, switched off in ShowTarget's old version below:
+		// the nearest person within 300 units in a 20-unit-wide path along his facing;
+		// like it, no check for walls in the way). Returns true when on someone.
+		bool IOS_AimPoint(bool bTarget, int16_t* psX, int16_t* psY)
 			{
+			if (bTarget)
+				{
+				CThing* pthing = NULL;
+				if (IlluminateTarget((int16_t)m_dX, (int16_t)m_dY, (int16_t)m_dZ, (int16_t)m_dRot,
+					300, 20, CSmash::Character, CSmash::Good | CSmash::Bad, 0, &pthing, &m_smash)
+					&& pthing != NULL)
+					{
+					Map3Dto2D((int16_t)pthing->GetX(), (int16_t)(pthing->GetY() + 30), (int16_t)pthing->GetZ(), psX, psY);
+					return true;
+					}
+				}
 			int16_t sRotY = rspMod360((int16_t)m_dRot);
 			double dX = m_dX + COSQ[sRotY] * 100.0;
 			double dZ = m_dZ - SINQ[sRotY] * 100.0;
 			Map3Dto2D((int16_t)dX, (int16_t)(m_dY + m_sprite.m_sRadius * 2), (int16_t)dZ, psX, psY);
+			return false;
 			}
 
 		// Added: iOS: would EXECUTE do something now (the same tests the input does,

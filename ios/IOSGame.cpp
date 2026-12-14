@@ -404,6 +404,7 @@ enum { PHOTO_NONE = 0, PHOTO_ONE };
 static int		s_iPhoto		= PHOTO_NONE;	// a grab wanted on the next frame shown
 static bool		s_bCrossNow = false, s_bCanExecNow = false, s_bAliveNow = false;	// PlayFrame's findings, for Present
 static int16_t		s_sCrossSceneX = 0, s_sCrossSceneY = 0;	// the aim point in the scene
+static bool		s_bCrossOnTarget = false;	// ...on someone (Target mode)
 static CCamera*	s_pcamera		= NULL;		// the play camera, valid while s_prealm is
 
 // Saves pixels (0xAARRGGBB, top row first) as a photo of one kind
@@ -506,8 +507,12 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		s_bCanExecNow = pdude->IOS_CanExecute();
 		// (in the scene: Present turns it into a screen spot with the camera as it
 		// was for the frame drawn -- it scrolls after this, before the frame is drawn)
-		pdude->IOS_AimPoint(&s_sCrossSceneX, &s_sCrossSceneY);
-		s_bCrossNow = true;
+		const int iCross = IOSTouch_CrosshairMode();
+		if (iCross != IOSTOUCH_CROSS_OFF)
+			{
+			s_bCrossOnTarget = pdude->IOS_AimPoint(iCross == IOSTOUCH_CROSS_TARGET, &s_sCrossSceneX, &s_sCrossSceneY);
+			s_bCrossNow = true;
+			}
 		}
 	SendWeapons(pdude);
 #ifdef POSTAL_RIG
@@ -623,6 +628,7 @@ void IOSGame_Present(void* pSDLWindow)
 			hud.bCrosshair = 1;
 			hud.fCrossX = fX;
 			hud.fCrossY = fY;
+			hud.bCrossOnTarget = s_bCrossOnTarget ? 1 : 0;
 			}
 		hud.bFiring = (s_in.ulButtons & IOSTOUCH_FIRE) ? 1 : 0;
 		}

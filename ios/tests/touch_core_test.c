@@ -220,6 +220,16 @@ static void TestLayout(void)
   Screen(340, 300, 0, 0, 0, 0, 1);
   CheckLayoutFits("narrow 340x300", 340, 300, 0, 0, 0, 0);
   CHECK(K->ctTrayRows == 2);
+  {
+    /* (all eight in two rows of four: LEVEL FOLLOW CHEAT SLOW over CAMERA AIM FPS keyboard, right-aligned) */
+    int ctShown = 0;
+    for (int b = BTN_TRAY_FIRST; b <= BTN_TRAY_LAST; b++) ctShown += IOSTouchCore_IsShown(b);
+    CHECK(ctShown == 8 && IOSTouchCore_IsShown(BTN_TRAY_AIM));
+    CHECK(BY(BTN_TRAY_LEVEL) == BY(BTN_TRAY_SLOW) && BY(BTN_TRAY_CAMERA) == BY(BTN_TRAY_KEYS) && BY(BTN_TRAY_CAMERA) > BY(BTN_TRAY_SLOW));
+    CHECK(BY(BTN_TRAY_AIM) == BY(BTN_TRAY_CAMERA) && BY(BTN_TRAY_FPS) == BY(BTN_TRAY_AIM)
+          && fabs(BX(BTN_TRAY_AIM) - BX(BTN_TRAY_CAMERA) - 50) < 1e-6 && fabs(BX(BTN_TRAY_FPS) - BX(BTN_TRAY_AIM) - 50) < 1e-6
+          && fabs(BX(BTN_TRAY_KEYS) - BX(BTN_TRAY_FPS) - 50) < 1e-6 && BX(BTN_TRAY_KEYS) == BX(BTN_TRAY_SLOW));
+  }
 
   /* full-screen play: the house top row */
   _bFull = 1;
@@ -741,6 +751,16 @@ static void TestCrosshair(void)
   CHECK(IOSTouchCore_CrosshairShows(NULL, NULL));
   /* it never takes a touch: a touch on it is the aim stick's (or whatever is there) */
   CHECK(IOSTouchCore_CrosshairShows(&x, &y) && IOSTouchCore_ButtonAt(x, y) < 0);
+  /* the crosshair mode: FIXED shows it where the game says; OFF never, whatever the game sends */
+  CHECK(IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_TARGET);
+  IOSTouchCore_Settings()->iCrosshairMode = IOSTOUCH_CROSS_FIXED;
+  CHECK(IOSTouchCore_CrosshairShows(&x, &y) && fabs(x - 422) < 1e-4);
+  IOSTouchCore_Settings()->iCrosshairMode = IOSTOUCH_CROSS_OFF;
+  CHECK(!IOSTouchCore_CrosshairShows(&x, &y));
+  OpenTrayAt();
+  Tap(BTN_TRAY_AIM); /* (off -> target: back) */
+  CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET && IOSTouchCore_CrosshairShows(NULL, NULL));
+  Down(0, 400, 200); Up(0, 400, 200); /* (closes the tray) */
   _hud.bCrosshair = 0;
   SetHud();
 }
@@ -955,11 +975,44 @@ static void TestTray(void)
   IOSTouchCore_SetLevels((const char *const[]){ "Hwy", "Mine", "Ctrl" }, 3);
   CHECK(!IOSTouchCore_IsShown(BTN_TRAY_LEVEL) && !IOSTouchCore_IsShown(BTN_TRAY_FOLLOW));
   /* the order, left to right, 50 apart */
-  /* CHEAT, SLOW, CAMERA, FPS, keyboard (under MENU), 50 apart */
+  /* CHEAT, SLOW, CAMERA, AIM, FPS, keyboard (under MENU), 50 apart, one row */
   CHECK(fabs(BX(BTN_TRAY_SLOW) - BX(BTN_TRAY_CHEAT) - 50) < 1e-6 && fabs(BX(BTN_TRAY_CAMERA) - BX(BTN_TRAY_SLOW) - 50) < 1e-6
-        && fabs(BX(BTN_TRAY_FPS) - BX(BTN_TRAY_CAMERA) - 50) < 1e-6 && fabs(BX(BTN_TRAY_KEYS) - BX(BTN_TRAY_FPS) - 50) < 1e-6);
-  CHECK(fabs(BX(BTN_TRAY_KEYS) - BX(BTN_MENU)) < 1e-6);
-  const double xCheat = BX(BTN_TRAY_CHEAT);
+        && fabs(BX(BTN_TRAY_AIM) - BX(BTN_TRAY_CAMERA) - 50) < 1e-6 && fabs(BX(BTN_TRAY_FPS) - BX(BTN_TRAY_AIM) - 50) < 1e-6
+        && fabs(BX(BTN_TRAY_KEYS) - BX(BTN_TRAY_FPS) - 50) < 1e-6);
+  CHECK(fabs(BX(BTN_TRAY_KEYS) - BX(BTN_MENU)) < 1e-6 && K->ctTrayRows == 1);
+  for (int b = BTN_TRAY_CHEAT; b <= BTN_TRAY_LAST; b++) CHECK(BY(b) == BY(BTN_TRAY_CHEAT));
+  const double xCheat = BX(BTN_TRAY_CHEAT), xAim = BX(BTN_TRAY_AIM);
+  /* AIM: target (the default) -> fixed -> off -> target; stays open; a message each; says the mode, gold unless off */
+  {
+    char ab[32];
+    CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET && IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_TARGET);
+    CHECK(IOSTouchCore_IsOn(BTN_TRAY_AIM) && strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nLOCK") == 0);
+    CHECK(!IOSTouchCore_MessageShows(_now));
+    Tap(BTN_TRAY_AIM);
+    CHECK(K->bTrayOpen && Frame(0.016) == 0 && K->iCrosshairMode == IOSTOUCH_CROSS_FIXED && IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_FIXED);
+    CHECK(IOSTouchCore_MessageShows(_now) && strcmp(K->szMessage, "Crosshair: Fixed (always ahead of him)") == 0);
+    CHECK(IOSTouchCore_IsOn(BTN_TRAY_AIM) && strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nFIXED") == 0);
+    Tap(BTN_TRAY_AIM);
+    CHECK(K->bTrayOpen && Frame(0.016) == 0 && K->iCrosshairMode == IOSTOUCH_CROSS_OFF && IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_OFF);
+    CHECK(IOSTouchCore_MessageShows(_now) && strcmp(K->szMessage, "Crosshair: Off") == 0);
+    CHECK(!IOSTouchCore_IsOn(BTN_TRAY_AIM) && strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nOFF") == 0);
+    Tap(BTN_TRAY_AIM);
+    CHECK(K->bTrayOpen && Frame(0.016) == 0 && K->iCrosshairMode == IOSTOUCH_CROSS_TARGET);
+    CHECK(IOSTouchCore_MessageShows(_now) && strcmp(K->szMessage, "Crosshair: Target (locks onto who you'd hit)") == 0);
+    CHECK(IOSTouchCore_IsOn(BTN_TRAY_AIM) && strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nLOCK") == 0);
+    CHECK(BX(BTN_TRAY_AIM) == xAim && BX(BTN_TRAY_CHEAT) == xCheat); /* (nothing moved) */
+    /* the setting as the view restores it (NSUserDefaults); a bad value reads as the default */
+    IOSTouchCore_Settings()->iCrosshairMode = IOSTOUCH_CROSS_OFF;
+    CHECK(IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_OFF && !IOSTouchCore_IsOn(BTN_TRAY_AIM));
+    Tap(BTN_TRAY_AIM);
+    CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET);
+    IOSTouchCore_Settings()->iCrosshairMode = 7;
+    CHECK(IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_TARGET);
+    Tap(BTN_TRAY_AIM);
+    CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_FIXED);
+    IOSTouchCore_Settings()->iCrosshairMode = IOSTOUCH_CROSS_TARGET;
+    _now += IOSTOUCH_MESSAGE_TIME; /* (the message gone) */
+  }
   /* SLOW: asks for the next speed, stays open; says the speed, gold while on */
   char buf[32];
   Tap(BTN_TRAY_SLOW);
@@ -983,7 +1036,7 @@ static void TestTray(void)
   CHECK(IOSTouchCore_IsShown(BTN_TRAY_LEVEL) && IOSTouchCore_IsShown(BTN_TRAY_FOLLOW));
   /* LEVEL and FOLLOW come in at the left end: the rest stay put */
   CHECK(fabs(BX(BTN_TRAY_FOLLOW) - BX(BTN_TRAY_LEVEL) - 50) < 1e-6 && fabs(BX(BTN_TRAY_CHEAT) - BX(BTN_TRAY_FOLLOW) - 50) < 1e-6
-        && BX(BTN_TRAY_CHEAT) == xCheat && fabs(BX(BTN_TRAY_KEYS) - BX(BTN_MENU)) < 1e-6);
+        && BX(BTN_TRAY_CHEAT) == xCheat && BX(BTN_TRAY_AIM) == xAim && fabs(BX(BTN_TRAY_KEYS) - BX(BTN_MENU)) < 1e-6);
   CHECK(IOSTouchCore_IsShown(BTN_CHEAT));
   /* the cheat icon toggles */
   Down(0, 400, 200); Up(0, 400, 200); /* (closes the tray) */
@@ -1026,6 +1079,13 @@ static void TestTray(void)
   Frames(0.8);
   Up(0, BX(BTN_TRAY_CAMERA), BY(BTN_TRAY_CAMERA));
   CHECK(!K->bShowCamera && K->bTrayOpen && Frame(0.016) == 0);
+  /* the mode survives everything but a fresh launch, which starts at TARGET */
+  IOSTouchCore_Settings()->iCrosshairMode = IOSTOUCH_CROSS_FIXED;
+  IOSTouchCore_SetMode(IOSTOUCH_HIDDEN, _now);
+  IOSTouchCore_SetMode(IOSTOUCH_GAMEPLAY, _now);
+  CHECK(IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_FIXED);
+  Phone14();
+  CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET);
 }
 
 /* ------------------------------------------------------------ the wheel */

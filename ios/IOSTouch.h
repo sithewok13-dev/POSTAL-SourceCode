@@ -48,6 +48,7 @@ typedef struct IOSTouchHud {
   int   bCrosshair;      /* the crosshair shows (in play, alive, not following someone else) */
   float fCrossX, fCrossY;/* where his shots go, as fractions of the screen (0..1, left/top 0) */
   int   bFiring;         /* FIRE is held (the crosshair turns red) */
+  int   bCrossOnTarget;  /* the crosshair is on someone in his line of fire (Target mode) */
 } IOSTouchHud;
 
 /* What the player asked for (IOSTouch_Update's result), done by the game side */
@@ -111,6 +112,13 @@ unsigned int IOSTouch_Update(void *pSDLWindow, int iMode, const IOSTouchHud *pHu
 void IOSTouch_ReadInput(IOSTouchInput *pInput);
 void IOSTouch_SetWeapons(const IOSTouchWeapons *pWeapons);
 void IOSTouch_SetWeaponIcon(int iSlice, const unsigned char *pubRGBA, int iWidth, int iHeight);
+/* The crosshair mode (tray AIM; remembered): */
+enum {
+  IOSTOUCH_CROSS_TARGET = 0, /* on whoever is in his line of fire, else a fixed spot ahead (default) */
+  IOSTOUCH_CROSS_FIXED  = 1, /* always the fixed spot ahead (as the PC with keyboard or controller) */
+  IOSTOUCH_CROSS_OFF    = 2, /* none */
+};
+int  IOSTouch_CrosshairMode(void);
 int  IOSTouch_HoldsGame(void);          /* the wheel or the level list is open: the game should hold still */
 void IOSTouch_ShowMessage(const char *pszText, double fSeconds);
 
