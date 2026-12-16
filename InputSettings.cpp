@@ -277,6 +277,13 @@ int16_t CInputSettings::LoadPrefs(
 
 	pPrefs->GetVal("Input", "UseMouse", m_sUseMouse, &m_sUseMouse);
 	pPrefs->GetVal("Input", "UseNewMouse", m_sUseNewMouse, &m_sUseNewMouse);
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	// Added: iOS: no mouse steering. A POSTAL.INI copied from a PC install (GOG's has
+	// UseMouse = 1, UseNewMouse = 1) turned the dude toward the last spot tapped in
+	// the menus whenever the touch sticks let go of him, and fought them while held.
+	m_sUseMouse		= FALSE;
+	m_sUseNewMouse	= FALSE;
+#endif
 
 
 	pPrefs->GetVal("Input", "UseJoystick", m_sUseJoy, &m_sUseJoy);

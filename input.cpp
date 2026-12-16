@@ -786,6 +786,14 @@ extern UINPUT GetLocalInput(				// Returns local input.
 		int16_t	sButtons	= 0;
 		int16_t	sDeltaX	= 360;
 
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+		// Added: iOS: the touch sticks steer him; the mouse never does (InputSettings.cpp:
+		// SDL's mouse sits where the menus were last tapped). Also if the Controls
+		// menu's mouse boxes get ticked.
+		g_InputSettings.m_sUseMouse		= FALSE;
+		g_InputSettings.m_sUseNewMouse	= FALSE;
+#endif
+
 		//Overrides twinstick keyboard controls
 		// If utilizing mouse input . . .
 		if (g_InputSettings.m_sUseNewMouse == FALSE && g_InputSettings.m_sUseMouse != FALSE && rspIsBackground() == FALSE)
