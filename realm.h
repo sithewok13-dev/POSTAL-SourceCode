@@ -750,6 +750,8 @@ class CRealm
 		// Check if kills percent goal has been met.
 		bool IsEndOfLevelGoalMet(bool bEndLevelKey);	// Returns true, if end of level goal
 																	// has been met.
+		bool EndOfLevelGoal(bool bEndLevelKey);			// Added: iOS: IsEndOfLevelGoalMet's check, no side effects
+		bool IOS_NextLevelKeyEnds(void);					// Added: iOS: the next-level key would end the level now
 
 /*
 		// Add thing to realm

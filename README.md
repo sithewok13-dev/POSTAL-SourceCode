@@ -30,7 +30,8 @@ AltStore here means AltStore Classic; AltStore PAL can't install it. The newest 
 - **Quick save and quick load.** Hold SAVE or LOAD.
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
 - **Jump to any level.** With the cheat on, LEVEL lists all 22 levels of POSTAL: Classic and Uncut, Special Delivery and Super Postal included.
-- **Slow motion** at half or quarter speed, and a **follow cam** that watches someone else in the level.
+- **NEXT LEVEL.** Once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
+- **A crosshair** where your shots will go. It locks onto whoever you'd hit or stays ahead of you, in four sizes down to a small dot (AIM in the tray).
 - **Camera button.** One tap saves a screenshot to your Photos, without the buttons.
 - **Tap the menus**, with a BACK button, and type the game's own cheat codes on the iPhone keyboard.
 

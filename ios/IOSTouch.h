@@ -31,8 +31,7 @@ typedef struct IOSTouchHud {
   float afTopGap[4];     /* the free gap inside the status text (between "Population N" and "Hostiles")
                             where NEXT/PREV WPN go if it is at least 2*38+6 pt wide; empty (x1 <= x0): none */
   int   bCheatOn;        /* the cheat is on (invincible, weapons topped up) */
-  int   bFollowing;      /* the follow cam is following someone else */
-  int   iSlowMo;         /* 0 normal, 2 half speed, 4 quarter speed */
+  int   bNextLevel;      /* the next-level key (F1) would end the level now (single player, alive): NEXT LEVEL shows */
   unsigned int uLevel;   /* changes with every level started or loaded */
   /* Full-screen play (the game draws no status strip and no weapon bar): what
      they showed, for the overlay to draw. All zero/empty outside play. */
@@ -45,7 +44,7 @@ typedef struct IOSTouchHud {
   const char *pszWeapon; /* name of the weapon in hand, or NULL */
   int   bDead;           /* the dude is dead: the game restarts the level on FIRE */
   int   bCanExecute;     /* EXECUTE would do something now (someone writhing in reach, the machine gun owned) */
-  int   bCrosshair;      /* the crosshair shows (in play, alive, not following someone else) */
+  int   bCrosshair;      /* the crosshair shows (in play, alive) */
   float fCrossX, fCrossY;/* where his shots go, as fractions of the screen (0..1, left/top 0) */
   int   bFiring;         /* FIRE is held (the crosshair turns red) */
   int   bCrossOnTarget;  /* the crosshair is on someone in his line of fire (Target mode) */
@@ -64,15 +63,15 @@ enum {
   IOSTOUCH_REQ_BACK        = 1 << 8,  /* IOSTOUCH_MENU: BACK tapped -- the menu's cancel, as Escape */
   /* (1 << 9: was autoplay's) */
   IOSTOUCH_REQ_KEYBOARD    = 1 << 10, /* tray keyboard: type one of POSTAL's cheat words */
-  IOSTOUCH_REQ_FOLLOW      = 1 << 11, /* tray FOLLOW: follow cam on/off */
-  IOSTOUCH_REQ_FOLLOWNEXT  = 1 << 12, /* the arrow by the camera icon: follow the next person */
-  IOSTOUCH_REQ_SLOWMO      = 1 << 13, /* tray SLOW (or the slow-motion label): off -> 1/2 -> 1/4 -> off */
+  /* (1 << 11, 1 << 12: were the follow cam's) */
+  /* (1 << 13: was slow motion) */
   /* (1 << 14: was the slow-motion speed) */
   IOSTOUCH_REQ_PHOTO       = 1 << 15, /* camera icon tapped (lifted where it went down, however long): a screenshot */
   /* (1 << 16: was the burst) */
   /* (1 << 17: was freeze and pan) */
   /* (1 << 18: was the zoom-out shot) */
   /* (1 << 19: was the end of freeze) */
+  IOSTOUCH_REQ_NEXTLEVEL   = 1 << 20, /* NEXT LEVEL tapped: press the next-level key (F1) */
 };
 /* IOSTOUCH_REQ_LEVEL is informational: the overlay has opened its own level
    list (IOSTouch_SetLevels); the pick comes from IOSTouch_TakeLevelPick. */
@@ -112,7 +111,7 @@ unsigned int IOSTouch_Update(void *pSDLWindow, int iMode, const IOSTouchHud *pHu
 void IOSTouch_ReadInput(IOSTouchInput *pInput);
 void IOSTouch_SetWeapons(const IOSTouchWeapons *pWeapons);
 void IOSTouch_SetWeaponIcon(int iSlice, const unsigned char *pubRGBA, int iWidth, int iHeight);
-/* The crosshair mode (tray AIM; remembered): */
+/* The crosshair mode (tray AIM's panel, MODE; remembered): */
 enum {
   IOSTOUCH_CROSS_TARGET = 0, /* on whoever is in his line of fire, else a fixed spot ahead (default) */
   IOSTOUCH_CROSS_FIXED  = 1, /* always the fixed spot ahead (as the PC with keyboard or controller) */

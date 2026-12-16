@@ -26,13 +26,10 @@ static const IOSTouchButton _aButtonDefs[BTN_COUNT] = {
   [BTN_MENU]        = { "MENU",        KIND_MENU,      IOSTOUCH_REQ_MENU,      1, 12, 25, 0 },
   [BTN_CHEAT]       = { "",            KIND_TAP,       IOSTOUCH_REQ_CHEAT,     0, 12, 12, 0 },
   [BTN_CAMERA]      = { "",            KIND_CAMERA,    0,                      0, 12, 12, 0 },
-  [BTN_FOLLOWNEXT]  = { "",            KIND_TAP,       IOSTOUCH_REQ_FOLLOWNEXT, 0, 12, 12, 0 },
-  [BTN_SLOWMO]      = { "",            KIND_TAP,       IOSTOUCH_REQ_SLOWMO,    1, 12, 15, 0 },
+  [BTN_NEXTLEVEL]   = { "NEXT LEVEL \xE2\x96\xB6", KIND_TAP, IOSTOUCH_REQ_NEXTLEVEL, 1, IOSTOUCH_NEXTLEVEL_H * 0.5, IOSTOUCH_NEXTLEVEL_W * 0.5, 0 },
   [BTN_BACK]        = { "BACK",        KIND_TAP,       IOSTOUCH_REQ_BACK,      0, IOSTOUCH_TOPROW_RADIUS, 0, 0 },
   [BTN_TRAY_LEVEL]  = { "LEVEL",       KIND_TRAY,      IOSTOUCH_REQ_LEVEL,     0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
-  [BTN_TRAY_FOLLOW] = { "FOLLOW",      KIND_TRAY,      IOSTOUCH_REQ_FOLLOW,    0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_CHEAT]  = { "CHEAT",       KIND_TRAY,      IOSTOUCH_REQ_CHEAT,     0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
-  [BTN_TRAY_SLOW]   = { "SLOW",        KIND_TRAY,      IOSTOUCH_REQ_SLOWMO,    0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_CAMERA] = { "",            KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_AIM]    = { "AIM",         KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
   [BTN_TRAY_FPS]    = { "FPS",         KIND_TRAY,      0,                      0, IOSTOUCH_TRAY_RADIUS, 0, 0 },
@@ -48,6 +45,7 @@ typedef enum {
   ROLE_IGNORED, /* does nothing until it lifts */
   ROLE_DEADTAP, /* dead: a tap on the screen restarts the level (neither moves nor aims) */
   ROLE_WHEEL,   /* on the open wheel (or the NEXT/PREV press that opened it) */
+  ROLE_PANEL,   /* on AIM's open panel: acts as it lifts on the chip or row name it went down on */
 } Role;
 
 typedef struct {
@@ -61,6 +59,7 @@ typedef struct {
   int bFired;          /* the hold is over (fired, slid off, or no tap any more) */
   int bSlid;           /* camera: moved too far for a tap */
   int trayButton;      /* MENU held open: the tray button under it, or -1 */
+  int aimRow, aimChip; /* ROLE_PANEL: the row and chip (or AIMROW_NAME) it went down on */
   /* aiming (ROLE_AIM, or a KIND_HOLD button): the centre it is measured from (where it landed), whether
      it is outside IOSTOUCH_AIM_DEAD now (it aims), whether it ever was (its place among the aiming
      fingers), its direction (unit, screen terms, up +); the aim stick: the push (0..1 of the radius)
@@ -114,6 +113,7 @@ static void Init(void)
   C.bShowCamera = 1;
   C.bShowCheat = 0;
   C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
+  C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
   C.iFpsShown = -1;
   C.iMode = IOSTOUCH_HIDDEN;
   C.iWheelHot = -1;
@@ -167,12 +167,31 @@ static double ButtonW(int b) { return 2.0 * C.aButtons[b].hw; }
 
 /* ------------------------------------------------------------ visibility */
 static int LevelShows(void) { return C.hud.bCheatOn && C.ctLevels > 0; }
-static int FollowShows(void) { return C.hud.bCheatOn; }
+
+static int RectsMeet(const IOSTouchRect *a, double x0, double y0, double x1, double y1)
+{
+  return a->bValid && a->x0 < x1 && x0 < a->x1 && a->y0 < y1 && y0 < a->y1;
+}
+
+/* NEXT LEVEL: while the game says the next-level key would end the level, the dude alive, nothing
+   over the play (the wheel, the level list, AIM's panel), and clear of the open tray */
+static int NextLevelShows(void)
+{
+  if (!C.hud.bNextLevel || C.hud.bDead || C.bWheelOpen || C.bLevelListOpen || C.bAimPanelOpen) return 0;
+  if (C.bTrayOpen) {
+    const IOSTouchButton *p = &C.aButtons[BTN_NEXTLEVEL];
+    const double x0 = p->x - p->hw - 4.0, x1 = p->x + p->hw + 4.0, y0 = p->y - p->r - 4.0, y1 = p->y + p->r + 4.0;
+    for (int i = 0; i < C.ctTrayRows && i < 2; i++) {
+      if (RectsMeet(&C.arTrayBack[i], x0, y0, x1, y1)) return 0;
+    }
+  }
+  return 1;
+}
 
 static int IsTray(int b) { return b >= BTN_TRAY_FIRST && b <= BTN_TRAY_LAST; }
 static int IsTopRow(int b)
 {
-  return (b >= BTN_NEXTWPN && b <= BTN_MENU) || b == BTN_CHEAT || b == BTN_CAMERA || b == BTN_FOLLOWNEXT || b == BTN_SLOWMO;
+  return (b >= BTN_NEXTWPN && b <= BTN_MENU) || b == BTN_CHEAT || b == BTN_CAMERA || b == BTN_NEXTLEVEL;
 }
 
 int IOSTouchCore_IsShown(int b)
@@ -184,18 +203,189 @@ int IOSTouchCore_IsShown(int b)
   switch (b) {
   case BTN_CHEAT: return C.bShowCheat;
   case BTN_CAMERA: return C.bShowCamera;
-  case BTN_FOLLOWNEXT: return C.hud.bFollowing;
-  case BTN_SLOWMO: return C.hud.iSlowMo != 0;
+  case BTN_NEXTLEVEL: return NextLevelShows();
   /* EXECUTE: only while it would do something -- or while a finger still holds it (the execution
      began and the victim died under it: it stays pressed until that finger lifts). Hidden, nothing
      finds it: a touch on its spot is the aim stick's. */
   case BTN_EXECUTE: return C.hud.bCanExecute || C.aButtonHeld[BTN_EXECUTE] > 0;
   case BTN_TRAY_LEVEL: return C.bTrayOpen && LevelShows();
-  case BTN_TRAY_FOLLOW: return C.bTrayOpen && FollowShows();
   default: break;
   }
   if (b >= BTN_TRAY_FIRST && b <= BTN_TRAY_LAST) return C.bTrayOpen;
   return 1;
+}
+
+/* ------------------------------------------------------------ AIM's panel */
+static const char *const _apszAimRow[AIMROW_COUNT] = { "MODE", "SIZE" };
+static const char *const _apszAimMode[] = { "TARGET", "FIXED", "OFF" };  /* IOSTOUCH_CROSS_TARGET.. */
+static const char *const _apszAimSize[] = { "LARGE", "MEDIUM", "SMALL", "DOT" }; /* IOSTOUCH_CROSS_LARGE.. */
+
+int IOSTouchCore_CrosshairSize(void)
+{
+  Init();
+  const int z = C.iCrosshairSize;
+  return (z >= IOSTOUCH_CROSS_LARGE && z <= IOSTOUCH_CROSS_DOT) ? z : IOSTOUCH_CROSS_LARGE; /* (a bad value: the default) */
+}
+
+int IOSTouchCore_AimRowShown(int row)
+{
+  if (row == AIMROW_MODE) return 1;
+  if (row == AIMROW_SIZE) return IOSTouchCore_CrosshairMode() != IOSTOUCH_CROSS_OFF;
+  return 0;
+}
+
+const char *IOSTouchCore_AimRowName(int row) { return (row >= 0 && row < AIMROW_COUNT) ? _apszAimRow[row] : ""; }
+
+int IOSTouchCore_AimChips(int row)
+{
+  if (row == AIMROW_MODE) return 3;
+  if (row == AIMROW_SIZE) return 4;
+  return 0;
+}
+
+const char *IOSTouchCore_AimChipLabel(int row, int chip)
+{
+  if (chip < 0 || chip >= IOSTouchCore_AimChips(row)) return "";
+  return row == AIMROW_MODE ? _apszAimMode[chip] : _apszAimSize[chip];
+}
+
+int IOSTouchCore_AimChipChosen(int row, int chip)
+{
+  if (row == AIMROW_MODE) return chip == IOSTouchCore_CrosshairMode();
+  if (row == AIMROW_SIZE) return chip == IOSTouchCore_CrosshairSize();
+  return 0;
+}
+
+static double ChipW(int row, int chip) { return IOSTOUCH_CHIP_W0 + IOSTOUCH_CHIP_W_CHAR * (double)strlen(IOSTouchCore_AimChipLabel(row, chip)); }
+
+/* The shown rows' order: the row's middle, or -1 when hidden */
+static double AimRowY(int row)
+{
+  if (!IOSTouchCore_AimRowShown(row)) return -1.0;
+  int k = 0;
+  for (int r = 0; r < row; r++) k += IOSTouchCore_AimRowShown(r);
+  return C.rAimPanel.y0 + IOSTOUCH_PANEL_PAD_Y + (k + 0.5) * IOSTOUCH_PANEL_ROW_H;
+}
+
+/* Under the tray (its right edge at the tray's), as wide as its widest row, inside the safe area's sides */
+static void PlaceAimPanel(void)
+{
+  double wChips = 0.0;
+  for (int row = 0; row < AIMROW_COUNT; row++) {
+    double w = 0.0;
+    for (int i = 0; i < IOSTouchCore_AimChips(row); i++) w += ChipW(row, i) + (i ? IOSTOUCH_CHIP_GAP : 0.0);
+    wChips = fmax(wChips, w);
+  }
+  int ctRows = 0;
+  for (int row = 0; row < AIMROW_COUNT; row++) ctRows += IOSTouchCore_AimRowShown(row);
+  const double w = IOSTOUCH_PANEL_PAD_X * 2.0 + IOSTOUCH_PANEL_NAME_W + wChips;
+  const double x1 = fmin(C.arTrayBack[0].x1, C.right);
+  const double x0 = fmax(C.left, x1 - w);
+  const double y0 = C.arTrayBack[C.ctTrayRows > 1 ? 1 : 0].y1 + IOSTOUCH_PANEL_GAP;
+  C.rAimPanel = (IOSTouchRect){ 1, x0, y0, fmax(x1, x0 + w), y0 + 2.0 * IOSTOUCH_PANEL_PAD_Y + ctRows * IOSTOUCH_PANEL_ROW_H };
+}
+
+IOSTouchRect IOSTouchCore_AimRowNameRect(int row)
+{
+  const double y = AimRowY(row);
+  IOSTouchRect r = { 0, 0, 0, 0, 0 };
+  if (y < 0.0) return r;
+  r = (IOSTouchRect){ 1, C.rAimPanel.x0, y - IOSTOUCH_PANEL_ROW_H * 0.5, C.rAimPanel.x0 + IOSTOUCH_PANEL_PAD_X + IOSTOUCH_PANEL_NAME_W,
+                      y + IOSTOUCH_PANEL_ROW_H * 0.5 };
+  return r;
+}
+
+IOSTouchRect IOSTouchCore_AimChipRect(int row, int chip)
+{
+  const double y = AimRowY(row);
+  IOSTouchRect r = { 0, 0, 0, 0, 0 };
+  if (y < 0.0 || chip < 0 || chip >= IOSTouchCore_AimChips(row)) return r;
+  double x = C.rAimPanel.x0 + IOSTOUCH_PANEL_PAD_X + IOSTOUCH_PANEL_NAME_W;
+  for (int i = 0; i < chip; i++) x += ChipW(row, i) + IOSTOUCH_CHIP_GAP;
+  r = (IOSTouchRect){ 1, x, y - IOSTOUCH_CHIP_H * 0.5, x + ChipW(row, chip), y + IOSTOUCH_CHIP_H * 0.5 };
+  return r;
+}
+
+int IOSTouchCore_AimTargetAt(double x, double y, int *pRow, int *pChip)
+{
+  Init();
+  if (!C.bAimPanelOpen) return 0;
+  for (int row = 0; row < AIMROW_COUNT; row++) {
+    const double ry = AimRowY(row);
+    if (ry < 0.0 || fabs(y - ry) > IOSTOUCH_PANEL_ROW_H * 0.5) continue;
+    const IOSTouchRect n = IOSTouchCore_AimRowNameRect(row);
+    if (x >= n.x0 && x < n.x1) {
+      *pRow = row;
+      *pChip = AIMROW_NAME;
+      return 1;
+    }
+    /* a chip, or the gap half way to its neighbour (the row's whole height) */
+    for (int i = 0; i < IOSTouchCore_AimChips(row); i++) {
+      const IOSTouchRect c = IOSTouchCore_AimChipRect(row, i);
+      if (x >= c.x0 - IOSTOUCH_CHIP_GAP * 0.5 && x < c.x1 + IOSTOUCH_CHIP_GAP * 0.5) {
+        *pRow = row;
+        *pChip = i;
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+static int OnAimPanel(double x, double y)
+{
+  const IOSTouchRect *r = &C.rAimPanel;
+  return C.bAimPanelOpen && x >= r->x0 && x <= r->x1 && y >= r->y0 && y <= r->y1;
+}
+
+static void SetAimPanelOpen(int bOpen)
+{
+  bOpen = bOpen != 0 && C.bTrayOpen;
+  if (bOpen == C.bAimPanelOpen) return;
+  C.bAimPanelOpen = bOpen;
+  if (bOpen) PlaceAimPanel();
+  else {
+    for (int i = 0; i < MAX_TOUCHES; i++) {
+      if (_aSlots[i].touch && _aSlots[i].role == ROLE_PANEL) _aSlots[i].role = ROLE_IGNORED;
+    }
+  }
+}
+
+void IOSTouchCore_AimPick(int row, int chip, double now)
+{
+  (void)now;
+  Init();
+  if (!IOSTouchCore_AimRowShown(row) || chip < 0 || chip >= IOSTouchCore_AimChips(row)) return;
+  if (row == AIMROW_MODE) C.iCrosshairMode = chip;
+  else C.iCrosshairSize = chip;
+  C.ctPanelTicks++;
+  if (C.bAimPanelOpen) PlaceAimPanel(); /* (OFF hides SIZE: the panel closes up) */
+}
+
+void IOSTouchCore_AimRowReset(int row, double now)
+{
+  Init();
+  if (row == AIMROW_MODE) {
+    C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
+    IOSTouchCore_ShowMessage("Aim mode back to Target", 0, now);
+  }
+  else if (row == AIMROW_SIZE) {
+    C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
+    IOSTouchCore_ShowMessage("Crosshair size back to Large", 0, now);
+  }
+  else return;
+  C.ctPanelResets++;
+  if (C.bAimPanelOpen) PlaceAimPanel();
+}
+
+void IOSTouchCore_AimResetAll(double now)
+{
+  Init();
+  C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
+  C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
+  C.ctPanelResets++;
+  IOSTouchCore_ShowMessage("Aim back to the defaults: target, large", 0, now);
+  SetAimPanelOpen(0);
 }
 
 /* ------------------------------------------------------------ the tray's layout */
@@ -206,7 +396,7 @@ static void PlaceTray(void)
 {
   int aiShown[BTN_TRAY_LAST - BTN_TRAY_FIRST + 1], ct = 0;
   for (int b = BTN_TRAY_FIRST; b <= BTN_TRAY_LAST; b++) {
-    if ((b == BTN_TRAY_LEVEL && !LevelShows()) || (b == BTN_TRAY_FOLLOW && !FollowShows())) {
+    if (b == BTN_TRAY_LEVEL && !LevelShows()) {
       C.aButtons[b].x = C.aButtons[b].y = -1000; /* (hidden: nothing finds it) */
       continue;
     }
@@ -238,6 +428,7 @@ static void PlaceTray(void)
   /* the version: just below the tray */
   C.fVersionX = (C.arTrayBack[0].x0 + C.arTrayBack[0].x1) * 0.5;
   C.fVersionY = lastY1 + 4.0 + IOSTOUCH_VERSION_H * 0.5;
+  PlaceAimPanel();
 }
 
 /* ------------------------------------------------------------ the layout */
@@ -249,6 +440,27 @@ static void WheelGeometry(void)
   C.fWheelCY = (top + bottom) * 0.5 + 4.0;
   C.fWheelR1 = fmin(IOSTOUCH_WHEEL_R1_MAX, (bottom - top) * 0.5 - IOSTOUCH_WHEEL_POP - 6.0);
   C.fWheelR0 = round(C.fWheelR1 * IOSTOUCH_WHEEL_R0_FRAC);
+}
+
+/* NEXT LEVEL: centred on the screen, just under the status line -- full screen: under the top row's
+   buttons, or under the status line where the view put it lower (the row under the top row); with
+   the game's strip: under the second row */
+static void PlaceNextLevel(void)
+{
+  double yTop;
+  if (C.hud.bFullScreen) yTop = fmax(C.fTopRowY + IOSTOUCH_TOPROW_RADIUS, C.fStatusBottom);
+  else yTop = C.fRow2Y + C.fPillH * 0.5;
+  yTop += IOSTOUCH_NEXTLEVEL_GAP;
+  C.aButtons[BTN_NEXTLEVEL].bPill = 1;
+  SetPill(BTN_NEXTLEVEL, C.W * 0.5, yTop + IOSTOUCH_NEXTLEVEL_H * 0.5, IOSTOUCH_NEXTLEVEL_W, IOSTOUCH_NEXTLEVEL_H);
+}
+
+void IOSTouchCore_SetStatusBottom(double y)
+{
+  Init();
+  if (fabs(y - C.fStatusBottom) < 0.5) return;
+  C.fStatusBottom = y;
+  if (C.W > 0) PlaceNextLevel();
 }
 
 /* The game's own status strip (not full screen): pills in it, as tall as it less ~5 pt */
@@ -265,7 +477,6 @@ static void LayoutStrip(double W, double H)
   C.fRow2Y = row1Bottom + IOSTOUCH_ROW_GAP + ph * 0.5;
 
   for (int b = BTN_NEXTWPN; b <= BTN_MENU; b++) C.aButtons[b].bPill = 1;
-  C.aButtons[BTN_SLOWMO].bPill = 1;
   /* SAVE, LOAD, MENU at the right end */
   const double sw = IOSTOUCH_PILL_W, step = IOSTOUCH_PILL_W + IOSTOUCH_PILL_GAP;
   SetPill(BTN_MENU, C.right - 2.0 - sw * 0.5, cy, sw, ph);
@@ -291,13 +502,13 @@ static void LayoutStrip(double W, double H)
 
   /* Leftwards from SAVE: the FPS readout while it shows (if the rest below
      still fits in the strip with it), (NEXT/PREV WPN if not in the gap), the
-     cheat icon, the camera icon, the follow arrow, the slow-motion label --
+     cheat icon, the camera icon --
      each in the strip while it stays right of the status text, the rest in a
      second row under it, leftwards from the right (the FPS readout first
      there, if it isn't in the strip). The slots stay put whether or not
      their icon shows, so nothing moves under a finger (only switching FPS
      lays them out again). */
-  int aiChain[6], ctChain = 0;
+  int aiChain[4], ctChain = 0;
   const double ww = IOSTOUCH_WHEELPILL_W;
   if (!bWheelInGap) {
     aiChain[ctChain++] = BTN_PREVWPN;
@@ -308,12 +519,8 @@ static void LayoutStrip(double W, double H)
   aiChain[ctChain++] = BTN_CHEAT;
   aiChain[ctChain++] = BTN_CAMERA;
   const int ctMain = ctChain; /* (these must fit for the FPS readout to sit in the strip) */
-  aiChain[ctChain++] = BTN_FOLLOWNEXT;
-  aiChain[ctChain++] = BTN_SLOWMO;
   SetCircle(BTN_CHEAT, 0, 0, ph * 0.5);
   SetCircle(BTN_CAMERA, 0, 0, ph * 0.5);
-  SetCircle(BTN_FOLLOWNEXT, 0, 0, IOSTOUCH_ARROW_W * 0.5);
-  SetPill(BTN_SLOWMO, 0, 0, IOSTOUCH_SLOWMO_W, fmin(ph, 24.0));
   const double x0 = C.aButtons[BTN_SAVE].x - sw * 0.5 - IOSTOUCH_ROW_GAP;
   const double xMin = fmax(textEnd + IOSTOUCH_ROW_GAP, C.left);
   C.bFpsInStrip = 0;
@@ -353,14 +560,14 @@ static void LayoutStrip(double W, double H)
 
   C.fTrayY = C.fRow2Y + C.fPillH * 0.5 + 6.0 + IOSTOUCH_TRAY_BACK;
   C.fMessageY = C.fRow2Y + 22.0;
+  PlaceNextLevel();
 }
 
 /* Full screen (no status strip): the top row, every item a 44 pt round
    button (the house's 22 pt radius), in two groups packed from the corners
    with one even gap between neighbours (IOSTOUCH_TOPROW_GAP, less only where
    everything showing wouldn't fit, the same for all):
-     left:  NEXT WPN, PREV WPN, then the cheat icon, the follow arrow and the
-            slow-motion label while each shows (the cheat things together);
+     left:  NEXT WPN, PREV WPN, then the cheat icon while it shows;
      right: MENU, LOAD, SAVE in the corner, then (leftwards) the FPS readout
             and the camera icon while each shows.
    Items close up when one hides. The game's status text is centred on the
@@ -372,8 +579,6 @@ static int TopRowShows(int b)
   switch (b) {
   case BTN_CHEAT: return C.bShowCheat;
   case BTN_CAMERA: return C.bShowCamera;
-  case BTN_FOLLOWNEXT: return C.hud.bFollowing;
-  case BTN_SLOWMO: return C.hud.iSlowMo != 0;
   default: return 1;
   }
 }
@@ -383,11 +588,11 @@ static void PlaceTopRow(void)
 {
   if (!C.hud.bFullScreen || C.W <= 0) return;
   const double R = IOSTOUCH_TOPROW_RADIUS, y = C.fTopRowY;
-  int aiL[5], nL = 0, aiR[5], nR = 0;
+  int aiL[3], nL = 0, aiR[5], nR = 0;
   aiL[nL++] = BTN_NEXTWPN;
   aiL[nL++] = BTN_PREVWPN;
-  const int aiOptL[3] = { BTN_CHEAT, BTN_FOLLOWNEXT, BTN_SLOWMO };
-  for (int i = 0; i < 3; i++) {
+  const int aiOptL[1] = { BTN_CHEAT };
+  for (int i = 0; i < 1; i++) {
     SetCircle(aiOptL[i], C.aButtons[BTN_PREVWPN].x, y, R); /* (hidden: under PREV WPN, found by nothing) */
     C.aButtons[aiOptL[i]].bPill = 0;
     if (TopRowShows(aiOptL[i])) aiL[nL++] = aiOptL[i];
@@ -443,6 +648,7 @@ static void LayoutTopRow(void)
   IOSTouchRect rTop, rRow2;
   IOSTouchCore_StatusRects(&rTop, &rRow2);
   C.fMessageY = rRow2.y1 + 14.0;
+  PlaceNextLevel();
 }
 
 /* Where the status text may go, always centred on the screen's centre (it
@@ -453,8 +659,8 @@ void IOSTouchCore_StatusRects(IOSTouchRect *prTop, IOSTouchRect *prRow2)
 {
   const double R = IOSTOUCH_TOPROW_RADIUS, y = C.aButtons[BTN_MENU].y, cx = C.W * 0.5;
   double half = fmin(cx - C.left, C.right - cx);
-  const int ai[9] = { BTN_NEXTWPN, BTN_PREVWPN, BTN_SAVE, BTN_LOAD, BTN_MENU, BTN_CAMERA, BTN_CHEAT, BTN_FOLLOWNEXT, BTN_SLOWMO };
-  for (int i = 0; i < 9; i++) {
+  const int ai[7] = { BTN_NEXTWPN, BTN_PREVWPN, BTN_SAVE, BTN_LOAD, BTN_MENU, BTN_CAMERA, BTN_CHEAT };
+  for (int i = 0; i < 7; i++) {
     const IOSTouchButton *p = &C.aButtons[ai[i]];
     if (i >= 5 && !IOSTouchCore_IsShown(ai[i])) continue;
     const double x0 = p->x - p->hw, x1 = p->x + p->hw;
@@ -514,10 +720,9 @@ void IOSTouchCore_Layout(double W, double H, double inL, double inT, double inR,
 int IOSTouchCore_SetHud(const IOSTouchHud *pHud)
 {
   Init();
-  const int bWasCheat = C.hud.bCheatOn, bWasFollowing = C.hud.bFollowing, iWasSlow = C.hud.iSlowMo;
+  const int bWasCheat = C.hud.bCheatOn;
   if (pHud) C.hud = *pHud;
-  if (bWasFollowing != C.hud.bFollowing || (iWasSlow != 0) != (C.hud.iSlowMo != 0)) PlaceTopRow();
-  if (bWasCheat != C.hud.bCheatOn && C.bTrayOpen) PlaceTray(); /* (LEVEL, FOLLOW come and go) */
+  if (bWasCheat != C.hud.bCheatOn && C.bTrayOpen) PlaceTray(); /* (LEVEL comes and goes) */
   if (!pHud || C.W <= 0) return 0;
   return memcmp(_afLaidBar, C.hud.afTopBar, sizeof(_afLaidBar)) || memcmp(_afLaidText, C.hud.afTopText, sizeof(_afLaidText))
          || memcmp(_afLaidGap, C.hud.afTopGap, sizeof(_afLaidGap)) || _bLaidFull != (C.hud.bFullScreen != 0);
@@ -583,6 +788,8 @@ static void SetTrayOpen(int bOpen)
     PlaceTray();
     return;
   }
+  SetAimPanelOpen(0); /* (AIM's panel goes with the tray) */
+  C.fAimRing = 0.0f;
   for (int i = 0; i < MAX_TOUCHES; i++) {
     Slot *s = &_aSlots[i];
     if (!s->touch || s->role != ROLE_BUTTON) continue;
@@ -610,9 +817,6 @@ int IOSTouchCore_MessageShows(double now)
 static void UseTrayButton(int b, double now)
 {
   switch (b) {
-  case BTN_TRAY_SLOW:
-    _ulRequests |= IOSTOUCH_REQ_SLOWMO; /* (off, 1/2, 1/4, off: the game; stays open) */
-    return;
   case BTN_TRAY_FPS:
     C.bShowFps = !C.bShowFps;
     _bFpsBase = 0;
@@ -634,7 +838,7 @@ static void UseTrayButton(int b, double now)
       if (C.hud.bCheatOn) _ulRequests |= IOSTOUCH_REQ_CHEAT;
     }
     PlaceTopRow();
-    return; /* (stays open: LEVEL and FOLLOW appear once the game has it on) */
+    return; /* (stays open: LEVEL appears once the game has it on) */
   case BTN_TRAY_LEVEL:
     if (C.ctLevels <= 0) {
       IOSTouchCore_ShowMessage("No levels found", 0, now);
@@ -649,15 +853,9 @@ static void UseTrayButton(int b, double now)
     PlaceTopRow();
     return;
   case BTN_TRAY_AIM:
-    /* the crosshair mode: target -> fixed -> off -> target (the game reads it; stays open) */
-    C.iCrosshairMode = (IOSTouchCore_CrosshairMode() + 1) % 3;
-    IOSTouchCore_ShowMessage(C.iCrosshairMode == IOSTOUCH_CROSS_TARGET ? "Crosshair: Target (locks onto who you'd hit)"
-                             : C.iCrosshairMode == IOSTOUCH_CROSS_FIXED ? "Crosshair: Fixed (always ahead of him)"
-                             : "Crosshair: Off", 0, now);
+    /* its panel under the tray: opens, or closes (the tray stays open) */
+    SetAimPanelOpen(!C.bAimPanelOpen);
     return;
-  case BTN_TRAY_FOLLOW:
-    _ulRequests |= IOSTOUCH_REQ_FOLLOW;
-    break;
   default:
     return;
   }
@@ -1093,8 +1291,21 @@ void IOSTouchCore_TouchBegan(const void *touch, double x, double y, double t)
     WheelUpdateHot();
     return;
   }
+  /* AIM's open panel takes the touches on it (a chip or a row's name acts as it lifts there) */
+  if (OnAimPanel(x, y)) {
+    int row = -1, chip = 0;
+    if (IOSTouchCore_AimTargetAt(x, y, &row, &chip)) {
+      s->role = ROLE_PANEL;
+      s->aimRow = row;
+      s->aimChip = chip;
+    }
+    else {
+      s->role = ROLE_IGNORED;
+    }
+    return;
+  }
   s->button = IOSTouchCore_ButtonAt(x, y);
-  /* An open tray closes at a touch anywhere else (on MENU: only that) */
+  /* An open tray (and AIM's panel) closes at a touch anywhere else (on MENU: only that) */
   if (C.bTrayOpen && !IsTray(s->button)) {
     SetTrayOpen(0);
     if (s->button == BTN_MENU || C.hud.bDead) { /* (dead: closing the tray must not also restart) */
@@ -1188,8 +1399,12 @@ void IOSTouchCore_TouchMoved(const void *touch, double x, double y, double t)
       const int tb = IOSTouchCore_ButtonAt(x, y);
       s->trayButton = IsTray(tb) ? tb : -1;
     }
-    /* SAVE, LOAD, MENU: a finger that leaves the button is done, even if it comes back */
+    /* SAVE, LOAD, MENU: a finger that leaves the button is done, even if it comes back (AIM in the tray too) */
     if ((kind == KIND_HOLDSAVE || kind == KIND_MENU) && !s->bFired && !IsOnButton(x, y, b)) s->bFired = 1;
+    if (b == BTN_TRAY_AIM && !s->bFired && !LiftsOnButton(x, y, b)) {
+      s->bFired = 1;
+      C.fAimRing = 0.0f;
+    }
     if (kind == KIND_CAMERA) CameraMoved(s, x, y);
     break;
   }
@@ -1293,13 +1508,22 @@ void IOSTouchCore_TouchEnded(const void *touch, double x, double y, double t, in
       C.fMenuRing = 0.0f;
       break;
     case KIND_TAP:
+      if (b == BTN_NEXTLEVEL) {
+        /* only while it shows (the goal can change under the finger) */
+        if (bOn && IOSTouchCore_IsShown(b)) {
+          _ulRequests |= p->ulAction;
+          C.ctNextLevelTaps++;
+        }
+        break;
+      }
       if (bOn && !(b == BTN_BACK && s->bSlid)) _ulRequests |= p->ulAction;
       break;
     case KIND_CAMERA:
       if (bOn && !s->bSlid) _ulRequests |= IOSTOUCH_REQ_PHOTO; /* (a screenshot, however long it was held) */
       break;
     case KIND_TRAY:
-      if (bOn) UseTrayButton(b, t);
+      if (b == BTN_TRAY_AIM) C.fAimRing = 0.0f;
+      if (bOn && !(b == BTN_TRAY_AIM && s->bFired)) UseTrayButton(b, t); /* (AIM: not after its hold, nor slid off) */
       break;
     default:
       break;
@@ -1307,6 +1531,13 @@ void IOSTouchCore_TouchEnded(const void *touch, double x, double y, double t, in
   }
   else if (s->role == ROLE_STICK) {
     StopStick();
+  }
+  else if (s->role == ROLE_PANEL) {
+    int row = -1, chip = 0;
+    if (!bCancelled && C.bAimPanelOpen && IOSTouchCore_AimTargetAt(x, y, &row, &chip) && row == s->aimRow && chip == s->aimChip) {
+      if (chip == AIMROW_NAME) IOSTouchCore_AimRowReset(row, t);
+      else IOSTouchCore_AimPick(row, chip, t);
+    }
   }
   else if (s->role == ROLE_DEADTAP) {
     if (C.hud.bDead && !bCancelled && !s->bSlid && hypot(x - s->xDown, y - s->yDown) < IOSTOUCH_TAP_SLIDE) _ulRequests |= IOSTOUCH_REQ_RESTART;
@@ -1359,7 +1590,7 @@ static void TickHolds(double now)
   C.afWheelRing[0] = afWheel[0];
   C.afWheelRing[1] = afWheel[1];
 
-  float fSave = 0, fLoad = 0, fMenu = 0;
+  float fSave = 0, fLoad = 0, fMenu = 0, fAim = 0;
   int iDone = -1;
   for (int i = 0; i < MAX_TOUCHES; i++) {
     Slot *s = &_aSlots[i];
@@ -1377,6 +1608,20 @@ static void TickHolds(double now)
         const float f = (float)fmin(fmax(0.0, (now - s->tDown) / IOSTOUCH_QUICKSAVE_HOLD), 1.0);
         if (b == BTN_SAVE) fSave = fmaxf(fSave, f);
         else fLoad = fmaxf(fLoad, f);
+      }
+    }
+    else if (b == BTN_TRAY_AIM) {
+      /* AIM held still: everything back to the defaults (the panel closes) */
+      if (!LiftsOnButton(s->x, s->y, b)) {
+        s->bFired = 1;
+        continue;
+      }
+      if (known - s->tDown >= IOSTOUCH_AIM_HOLD) {
+        s->bFired = 1;
+        IOSTouchCore_AimResetAll(now);
+      }
+      else {
+        fAim = (float)fmin(fmax(0.0, (now - s->tDown) / IOSTOUCH_AIM_HOLD), 1.0);
       }
     }
     else if (b == BTN_MENU) {
@@ -1405,6 +1650,7 @@ static void TickHolds(double now)
   C.fSaveRing = fSave;
   C.fLoadRing = fLoad;
   C.fMenuRing = fMenu;
+  C.fAimRing = fAim;
 
 }
 
@@ -1491,7 +1737,7 @@ static void ResetState(void)
     C.iWheelHot = -1;
   }
   C.afWheelRing[0] = C.afWheelRing[1] = 0.0f;
-  C.fSaveRing = C.fLoadRing = C.fMenuRing = 0.0f;
+  C.fSaveRing = C.fLoadRing = C.fMenuRing = C.fAimRing = 0.0f;
   C.bLevelListOpen = 0;
   _ulRequests = 0;
   _tLastTick = 0.0;
@@ -1616,6 +1862,7 @@ int IOSTouchCore_IsLit(int b)
 {
   if (b < 0 || b >= BTN_COUNT) return 0;
   if (C.aButtonHeld[b] || (C.bWheelOpen && b == C.iWheelButton)) return 1;
+  if (b == BTN_TRAY_AIM && C.bAimPanelOpen) return 1;
   for (int t = 0; t < MAX_TOUCHES; t++) {
     const Slot *s = &_aSlots[t];
     if (s->touch && s->role == ROLE_BUTTON && s->button == BTN_MENU && s->bFired && s->trayButton == b) return 1;
@@ -1627,11 +1874,9 @@ int IOSTouchCore_IsOn(int b)
 {
   switch (b) {
   case BTN_TRAY_FPS: return C.bShowFps;
-  case BTN_TRAY_SLOW: return C.hud.iSlowMo != 0;
   case BTN_TRAY_CAMERA: return C.bShowCamera;
   case BTN_TRAY_AIM: return IOSTouchCore_CrosshairMode() != IOSTOUCH_CROSS_OFF;
   case BTN_TRAY_CHEAT: return C.hud.bCheatOn;
-  case BTN_TRAY_FOLLOW: return C.hud.bFollowing;
   case BTN_CHEAT: return C.hud.bCheatOn;
   default: return 0;
   }
@@ -1639,17 +1884,9 @@ int IOSTouchCore_IsOn(int b)
 
 const char *IOSTouchCore_Label(int b, char *buf, int size)
 {
-  if (b == BTN_TRAY_SLOW) {
-    snprintf(buf, (size_t)size, "%s", C.hud.iSlowMo >= 4 ? "SLOW \xC2\xBC" : (C.hud.iSlowMo ? "SLOW \xC2\xBD" : "SLOW")); /* 1/4, 1/2 */
-    return buf;
-  }
   if (b == BTN_TRAY_AIM) {
-    const int m = IOSTouchCore_CrosshairMode(); /* (two lines in the round button) */
-    snprintf(buf, (size_t)size, "%s", m == IOSTOUCH_CROSS_FIXED ? "AIM\nFIXED" : (m == IOSTOUCH_CROSS_OFF ? "AIM\nOFF" : "AIM\nLOCK"));
-    return buf;
-  }
-  if (b == BTN_SLOWMO) {
-    snprintf(buf, (size_t)size, "%s", C.hud.iSlowMo >= 4 ? "\xC2\xBC\xC3\x97" : "\xC2\xBD\xC3\x97"); /* 1/4x, 1/2x */
+    /* the mode on its second line (the size is in the panel and on the screen) */
+    snprintf(buf, (size_t)size, "AIM\n%s", _apszAimMode[IOSTouchCore_CrosshairMode()]);
     return buf;
   }
   snprintf(buf, (size_t)size, "%s", (b >= 0 && b < BTN_COUNT) ? C.aButtons[b].label : "");

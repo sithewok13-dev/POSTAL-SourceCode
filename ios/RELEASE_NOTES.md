@@ -34,7 +34,8 @@ The first numbered release. Everything is new:
 - **Quick save and quick load:** hold SAVE or LOAD.
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
 - **Jump to any level:** with the cheat on, LEVEL lists all 22 levels.
-- **Slow motion** at half or quarter speed, and a **follow cam** that watches someone else in the level.
+- **NEXT LEVEL:** once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
+- **A crosshair** shows where your shots will go: it locks onto whoever you'd hit, or stays ahead of you, in four sizes down to a small dot.
 - **Camera button:** one tap saves a screenshot to your Photos.
 - **Tap the game's menus**, with a BACK button, and type the game's own cheat codes on the iPhone keyboard.
 - **Install and update from SideStore or AltStore** with the app's own source.
@@ -47,7 +48,7 @@ Thank you to Running With Scissors for giving POSTAL's source code to the fans; 
 
 ```
 NEXT PREV gren status cam SAVE LOAD MENU
-WPN  WPN
+WPN  WPN    NEXT LEVEL
 
   move              aim         EXECUTE
   stick             stick
@@ -71,23 +72,22 @@ health armor      weapon ammo
 
 - **CHEAT** shows the grenade button in the top row and switches the cheat on (you'll hear a laugh). Tap the grenade to switch the cheat on or off. CHEAT in the tray again hides the grenade and switches the cheat off.
 - **LEVEL** (only while the cheat is on) opens a list of all 22 levels; tap one to go there. The game holds still while the list is open.
-- **FOLLOW** (only while the cheat is on) turns the follow cam on or off: the camera follows someone else in the level while the Postal Dude waits. The small arrow next to the camera button moves on to the next person.
-- **SLOW** steps through half speed, quarter speed and normal. A gold label shows the speed; tap it to step too.
 - The **camera** icon shows or hides the camera button.
+- **AIM** opens a small panel under the tray for the crosshair. **MODE**: TARGET (it jumps onto whoever your shots would hit, and its ring tightens), FIXED (always a set distance ahead of the Postal Dude) or OFF. **SIZE**: LARGE, MEDIUM, SMALL or DOT (a small white dot with a dark edge, so it shows on snow). Tap a choice and it changes at once. Tap MODE or SIZE to put that row back to its default. Hold AIM for half a second to put everything back (TARGET, LARGE). AIM shows the mode you're on; it's lit while the panel is open. Tap anywhere else to close the panel and the tray.
 - **FPS** shows or hides a frame rate readout.
 - The **keyboard** icon opens the iPhone keyboard, so you can type the game's own cheat codes.
 
-**The cheat.** While it's on, you can't die, you have every weapon with full ammo (kept full) and armor, and you get the Deathwad, a secret weapon that only cheats give. Switching it off keeps the weapons you have, but the Deathwad goes, and so does the follow cam. The cheat starts off each time you open the app.
+**The cheat.** While it's on, you can't die, you have every weapon with full ammo (kept full) and armor, and you get the Deathwad, a secret weapon that only cheats give. Switching it off keeps the weapons you have, but the Deathwad goes. The cheat starts off each time you open the app.
 
 **The camera button** (top row): tap it for a screenshot of the game without the buttons. It goes to your Photos app (the first time, iOS asks; the app can only add photos, never see them). If you say no, it goes to Files > On My iPhone > POSTAL > Screenshots.
 
-**On screen.** The top row shows the game's status line (how many people are left, how many hostiles, and how many you have to kill to finish the level), and the level's goal at the start. Bottom left: your health (red when it's low) and armor. Bottom centre: your weapon and its ammo.
+**On screen.** The top row shows the game's status line (how many people are left, how many hostiles, and how many you have to kill to finish the level), and the level's goal at the start. Once you've killed enough to finish the level, a gold **NEXT LEVEL** button appears just under it: tap it to go on to the next level, with your score, as F1 does on PC. It only shows when it would work. Bottom left: your health (red when it's low) and armor. Bottom centre: your weapon and its ammo.
 
 **Dying.** "You died: tap the screen to restart" appears. Tap anywhere, or let go of FIRE and press it again, to start the level again.
 
 **Menus.** Tap a menu item to choose it. In every menu but the title screen, a **BACK** button top left does what Escape does on PC.
 
-**Small print.** The app remembers whether the camera button and the FPS readout are shown.
+**Small print.** The app remembers whether the camera button and the FPS readout are shown, and the crosshair's mode and size.
 
 ### Known limitations
 
