@@ -31,10 +31,6 @@ static unsigned		s_uPlayReq		= 0;	// IOSGAME_PLAY_*
 static int				s_iNext			= IOSGAME_NEXT_NONE;
 static int16_t			s_sNextRealm	= 0;
 static bool				s_bCheat			= false;
-static bool				s_bFollow		= false;
-static U16				s_idFollow		= 0;	// CIdBank::IdNil
-static int32_t			s_lFollowDeadAt = 0;	// game time the followed one was first seen dead
-static int				s_iSlow			= 0;	// 0, 2, 4
 static bool				s_bKeyboard		= false;
 static int				s_ctRestart		= 0;	// frames left to send the revive key (a tap after death)
 static unsigned		s_uLevel			= 0;	// bumped for each new realm
@@ -121,8 +117,6 @@ static void SetCheat(bool bOn)
 			&& !s_pdude->SetWeapon(CDude::SemiAutomatic, false))
 			s_pdude->SetWeapon(CDude::NoWeapon, false);
 		}
-	if (!bOn)
-		s_bFollow = false;					// FOLLOW is a cheat's tool: it goes with it
 	IOSTouch_ShowMessage(bOn ? "Cheat on: can't die, every weapon, endless ammo" : "Cheat off", 2.5);
 	}
 
@@ -323,78 +317,6 @@ static void SendWeapons(CDude* pdude)
 	}
 
 ////////////////////////////////////////////////////////////////////////////////
-// Follow cam: someone else to watch
-////////////////////////////////////////////////////////////////////////////////
-static CThing3d* FollowedThing(CRealm* prealm)
-	{
-	CThing* pthing = NULL;
-	if (s_idFollow != CIdBank::IdNil && prealm->m_idbank.GetThingByID(&pthing, s_idFollow) == 0
-		&& pthing->GetClassID() == CThing::CPersonID)	// an ID can be reused by another kind of thing
-		return (CThing3d*)pthing;
-	return NULL;
-	}
-
-// The next living person after the one followed now (in the realm's list order)
-static void FollowNext(CRealm* prealm)
-	{
-	CListNode<CThing>* phead = &prealm->m_aclassHeads[CThing::CPersonID];
-	CListNode<CThing>* pstart = phead->m_pnNext;
-	CThing3d* pcur = FollowedThing(prealm);
-	if (pcur)
-		{
-		for (CListNode<CThing>* pn = phead->m_pnNext; pn && pn->m_powner; pn = pn->m_pnNext)
-			if (pn->m_powner == pcur) { pstart = pn->m_pnNext; break; }
-		}
-	// Two passes round the list from just after the current one
-	for (int pass = 0; pass < 1; pass++)
-		{
-		for (CListNode<CThing>* pn = (pass == 0 ? pstart : phead->m_pnNext); pn && pn->m_powner; pn = pn->m_pnNext)
-			{
-			CThing3d* p = (CThing3d*)pn->m_powner;
-			if (p != pcur && p->m_state != CThing3d::State_Dead && p->m_state != CThing3d::State_Die)
-				{
-				s_idFollow = p->GetInstanceID();
-				s_lFollowDeadAt = 0;
-				return;
-				}
-			}
-		}
-	s_idFollow = CIdBank::IdNil;
-	}
-
-bool IOSGame_CameraTarget(CRealm* prealm, double* pdX, double* pdY, double* pdZ)
-	{
-	if (!s_bFollow)
-		return false;
-	CThing3d* p = FollowedThing(prealm);
-	if (!p)
-		{
-		FollowNext(prealm);
-		p = FollowedThing(prealm);
-		if (!p)
-			return false;
-		}
-	// Dead: stay on the body for 2 s of game time, then the next one
-	if (p->m_state == CThing3d::State_Dead || p->m_state == CThing3d::State_Die)
-		{
-		int32_t lNow = prealm->m_time.GetGameTime();
-		if (s_lFollowDeadAt == 0)
-			s_lFollowDeadAt = lNow;
-		else if (lNow - s_lFollowDeadAt > 2000)
-			{
-			FollowNext(prealm);
-			CThing3d* pn = FollowedThing(prealm);
-			if (pn)
-				p = pn;
-			}
-		}
-	*pdX = p->GetX();
-	*pdY = p->GetY();
-	*pdZ = p->GetZ();
-	return true;
-	}
-
-////////////////////////////////////////////////////////////////////////////////
 // Per frame
 ////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////
@@ -403,6 +325,7 @@ bool IOSGame_CameraTarget(CRealm* prealm, double* pdX, double* pdY, double* pdZ)
 enum { PHOTO_NONE = 0, PHOTO_ONE };
 static int		s_iPhoto		= PHOTO_NONE;	// a grab wanted on the next frame shown
 static bool		s_bCrossNow = false, s_bCanExecNow = false, s_bAliveNow = false;	// PlayFrame's findings, for Present
+static bool		s_bNextLevelNow = false;	// PlayFrame: the next-level key would end the level now (NEXT LEVEL shows)
 static int16_t		s_sCrossSceneX = 0, s_sCrossSceneY = 0;	// the aim point in the scene
 static bool		s_bCrossOnTarget = false;	// Target mode: something a bullet would hit...
 static int16_t		s_sTargetSceneX = 0, s_sTargetSceneY = 0;	// ...here
@@ -466,11 +389,12 @@ void IOSGame_LevelGone(void)
 	s_pdude = NULL;
 	s_pcamera = NULL;
 	s_pdudeInvincibleSet = NULL;
-	s_bCrossNow = s_bCanExecNow = s_bAliveNow = false;
+	s_bCrossNow = s_bCanExecNow = s_bAliveNow = s_bNextLevelNow = false;
 	}
 
-void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive)
+void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer)
 	{
+	s_bNextLevelNow = false;
 	// Demos (the attract mode, the ending) play recorded input: leave them alone
 	if (!bLive)
 		return;
@@ -484,7 +408,6 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		{
 		s_uLevel++;
 		s_lGoalUntil = lTime + 8000;	// as the PC strip did: the goal for its first 8 seconds
-		s_idFollow = CIdBank::IdNil;
 		s_phoodIcons = NULL;
 		s_pdudeInvincibleSet = NULL;
 		}
@@ -499,11 +422,13 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		ApplyCheat(pdude);
 	SendIcons(prealm);
 	// The crosshair (the game's aim point, from the scene to the screen: the film is the
-	// whole screen in full-screen play) and EXECUTE (not with the follow cam on, which
-	// holds the dude's buttons), for Present
+	// whole screen in full-screen play) and EXECUTE, for Present
 	s_bCrossNow = s_bCanExecNow = false;
 	s_bAliveNow = pdude && !pdude->IsDead();
-	if (s_bAliveNow && !s_bFollow)
+	// NEXT LEVEL: while the next-level key (F1) would end the level now (the game's own goal
+	// check, whatever the level's scoring), single player, alive
+	s_bNextLevelNow = bSinglePlayer && s_bAliveNow && prealm->IOS_NextLevelKeyEnds();
+	if (s_bAliveNow)
 		{
 		s_bCanExecNow = pdude->IOS_CanExecute();
 		// (in the scene: Present turns it into a screen spot with the camera as it
@@ -519,6 +444,22 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		}
 	SendWeapons(pdude);
 #ifdef POSTAL_RIG
+	// Test rig only: "kills N" in $POSTAL_RIG_DIR/rig.goal sets the hostile kill count (NEXT LEVEL's
+	// checks: the goal met without a long fight); the file is read once
+	{
+		const char* pszDir = getenv("POSTAL_RIG_DIR");
+		char szGoal[1024];
+		snprintf(szGoal, sizeof(szGoal), "%s/rig.goal", pszDir ? pszDir : ".");
+		FILE* fg = fopen(szGoal, "r");
+		if (fg)
+			{
+			int iKills = 0;
+			if (fscanf(fg, "kills %d", &iKills) == 1 && iKills >= 0)
+				prealm->m_sHostileKills = (int16_t)(iKills < prealm->m_sHostileBirths ? iKills : prealm->m_sHostileBirths);
+			fclose(fg);
+			remove(szGoal);
+			}
+	}
 	// Test rig only: the dude's state, for scripted checks
 	if (pdude)
 		{
@@ -528,6 +469,7 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 		FILE* f = fopen(szPath, "w");
 		if (f)
 			{
+			fprintf(f, "births %d goal %.0f mode %d nextlevel %d\n", prealm->m_sHostileBirths, prealm->m_dKillsPercentGoal, (int)prealm->m_ScoringMode, s_bNextLevelNow ? 1 : 0);
 			fprintf(f, "kills %d\nx %.1f\ny %.1f\nz %.1f\nrot %.1f\nhp %d\nbullets %d\nshells %d\nweapon %d\nstate %d\ntime %ld\n", prealm->m_sHostileKills,
 				pdude->GetX(), pdude->GetY(), pdude->GetZ(), pdude->m_dRot, pdude->m_stockpile.m_sHitPoints,
 				pdude->m_stockpile.m_sNumBullets, pdude->m_stockpile.m_sNumShells, (int)pdude->GetCurrentWeapon(),
@@ -614,8 +556,7 @@ void IOSGame_Present(void* pSDLWindow)
 	// (no status strip in full-screen play: TopBar's rectangles stay empty)
 	hud.bCheatOn = s_bCheat;
 	FillFullScreenHud(&hud);
-	hud.bFollowing = s_bFollow;
-	hud.iSlowMo = s_iSlow;
+	hud.bNextLevel = (bPlaying && s_bNextLevelNow) ? 1 : 0;
 	hud.uLevel = s_uLevel;
 	// The crosshair and EXECUTE, as PlayFrame found them (only it may touch the dude:
 	// a frame shown just after a level is torn down still has the old one)
@@ -705,22 +646,15 @@ void IOSGame_Present(void* pSDLWindow)
 		else
 			SDL_StopTextInput();
 		}
-	if (req & IOSTOUCH_REQ_FOLLOW)
-		{
-		s_bFollow = !s_bFollow && s_bCheat;
-		s_idFollow = CIdBank::IdNil;
-		}
-	if ((req & IOSTOUCH_REQ_FOLLOWNEXT) && s_bFollow && s_prealm)
-		FollowNext(s_prealm);
 	// Camera
 	if (req & IOSTOUCH_REQ_PHOTO)
 		s_iPhoto = PHOTO_ONE;
 	// Dead: a tap anywhere restarts the level (sent for a few frames, like a held key)
 	if (req & IOSTOUCH_REQ_RESTART)
 		s_ctRestart = 3;
-	// Tray SLOW: off -> 1/2 -> 1/4 -> off
-	if (req & IOSTOUCH_REQ_SLOWMO)
-		s_iSlow = (s_iSlow == 0) ? 2 : (s_iSlow == 2 ? 4 : 0);
+	// NEXT LEVEL: the next-level key, as F1 (play.cpp: the game's own end-of-level check and path)
+	if ((req & IOSTOUCH_REQ_NEXTLEVEL) && s_bNextLevelNow)
+		s_uPlayReq |= IOSGAME_PLAY_NEXTLEVEL;
 	}
 
 unsigned IOSGame_TakePlayRequests(void)
@@ -750,8 +684,6 @@ U32 IOSGame_Input(U32 input)
 		if (s_pdude && s_pdude->IsDead())
 			input |= INPUT_REVIVE;				// dead: a tap restarts the level (the game's revive key)
 		}
-	if (s_bFollow)
-		return input & ~(INPUT_FIRE | INPUT_EXECUTE | INPUT_DUCK);	// the dude waits while the camera is away
 	// Dead: FIRE restarts the level (the game's revive key), but only a fresh press:
 	// a FIRE (or aim stick) still held from the fight that killed him must be let go first
 	static bool s_bReviveArmed = false;
@@ -799,8 +731,6 @@ static double ScreenAngle(float x, float y)
 bool IOSGame_Move(double* pdVel, double* pdAngle)
 	{
 	float x = s_in.fMoveX, y = s_in.fMoveY;
-	if (s_bFollow)
-		return false;
 	double v = sqrt((double)x * x + (double)y * y);
 	if (v < 0.01)
 		return false;
@@ -811,17 +741,15 @@ bool IOSGame_Move(double* pdVel, double* pdAngle)
 
 bool IOSGame_Aim(double* pdAngle)
 	{
-	if (!s_in.bAim || s_bFollow)
+	if (!s_in.bAim)
 		return false;
 	*pdAngle = ScreenAngle(s_in.fAimX, s_in.fAimY);
 	return true;
 	}
 
-double IOSGame_TimeScale(void)
+bool IOSGame_HoldsGame(void)
 	{
-	if (IOSTouch_HoldsGame())
-		return 0.0;
-	return s_iSlow ? 1.0 / s_iSlow : 1.0;
+	return IOSTouch_HoldsGame() != 0;
 	}
 
 const char* IOSGame_QuickSaveFile(void)

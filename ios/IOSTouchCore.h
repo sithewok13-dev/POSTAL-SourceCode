@@ -66,8 +66,20 @@ extern "C" {
 #define IOSTOUCH_PILL_MAX_H        36.0  /* (an iPad's strip is 68 pt: pills no taller than this) */
 #define IOSTOUCH_STRIP_FRAC        (40.0 / 480.0) /* the strip when the game gives none */
 #define IOSTOUCH_ROW_GAP           4.0   /* between icons in the top rows */
-#define IOSTOUCH_ARROW_W           24.0  /* the follow arrow */
-#define IOSTOUCH_SLOWMO_W          30.0  /* the slow-motion label */
+#define IOSTOUCH_NEXTLEVEL_W       164.0 /* NEXT LEVEL's gold pill (top centre, under the status line) */
+#define IOSTOUCH_NEXTLEVEL_H       32.0
+#define IOSTOUCH_NEXTLEVEL_GAP     4.0   /* below the top row (or the status line, if lower) */
+/* AIM's panel (the house HUD panel's look: rows of 40 pt, the row's name in the left 78 pt, chips) */
+#define IOSTOUCH_AIM_HOLD          0.45  /* AIM held: everything back to the defaults */
+#define IOSTOUCH_PANEL_ROW_H       40.0
+#define IOSTOUCH_PANEL_NAME_W      78.0
+#define IOSTOUCH_PANEL_PAD_X       14.0  /* inside the panel's sides */
+#define IOSTOUCH_PANEL_PAD_Y       5.0   /* above the first row and below the last */
+#define IOSTOUCH_PANEL_GAP         8.0   /* the tray to the panel */
+#define IOSTOUCH_CHIP_H            30.0  /* (radius 15) */
+#define IOSTOUCH_CHIP_GAP          8.0
+#define IOSTOUCH_CHIP_W0           20.0  /* a chip's width: this plus IOSTOUCH_CHIP_W_CHAR a letter */
+#define IOSTOUCH_CHIP_W_CHAR       7.5
 #define IOSTOUCH_CAMERA_SLIDE      10.0  /* camera slid this far: no photo */
 #define IOSTOUCH_TAP_SLIDE         10.0  /* dead: a touch that never moved this far is a tap (restart) */
 #define IOSTOUCH_MESSAGE_TIME      3.0
@@ -83,11 +95,12 @@ enum {
   BTN_FIRE, BTN_DUCK, BTN_EXECUTE,
   BTN_NEXTWPN, BTN_PREVWPN,
   BTN_SAVE, BTN_LOAD, BTN_MENU,
-  BTN_CHEAT, BTN_CAMERA, BTN_FOLLOWNEXT, BTN_SLOWMO,
+  BTN_CHEAT, BTN_CAMERA,
+  BTN_NEXTLEVEL, /* the gold NEXT LEVEL pill, only while the next-level key would end the level */
   BTN_BACK,      /* IOSTOUCH_MENU only: the menus' BACK, where NEXT WPN sits in full-screen play */
-  /* MENU's tray, left to right (LEVEL and FOLLOW only while they apply) */
-  /* (LEVEL and FOLLOW, at the left end, come and go with the cheat: the rest stay put; the keyboard under MENU) */
-  BTN_TRAY_LEVEL, BTN_TRAY_FOLLOW, BTN_TRAY_CHEAT, BTN_TRAY_SLOW, BTN_TRAY_CAMERA, BTN_TRAY_AIM, BTN_TRAY_FPS, BTN_TRAY_KEYS,
+  /* MENU's tray, left to right (LEVEL, at the left end, comes and goes with the cheat: the rest stay
+     put; the keyboard under MENU) */
+  BTN_TRAY_LEVEL, BTN_TRAY_CHEAT, BTN_TRAY_CAMERA, BTN_TRAY_AIM, BTN_TRAY_FPS, BTN_TRAY_KEYS,
   BTN_COUNT
 };
 #define BTN_TRAY_FIRST BTN_TRAY_LEVEL
@@ -119,6 +132,17 @@ typedef struct {
   double x, y;            /* centre, points (set by the layout) */
 } IOSTouchButton;
 
+/* The crosshair's size (AIM's panel, SIZE; remembered) */
+enum {
+  IOSTOUCH_CROSS_LARGE  = 0, /* the ring, ticks and dot as they were (default) */
+  IOSTOUCH_CROSS_MEDIUM = 1, /* the same at 70% */
+  IOSTOUCH_CROSS_SMALL  = 2, /* ...at 50% */
+  IOSTOUCH_CROSS_DOT    = 3, /* a small white dot with a thin dark outline (a little bigger when locked on) */
+};
+/* AIM's panel's rows (the SIZE row is hidden while MODE is OFF; the rows close up) */
+enum { AIMROW_MODE = 0, AIMROW_SIZE, AIMROW_COUNT };
+#define AIMROW_NAME (-1) /* IOSTouchCore_AimTargetAt's "chip" for a row's name */
+
 /* Wheel slice states */
 enum { WSTATE_READY = 0, WSTATE_NOAMMO, WSTATE_NOTFOUND };
 
@@ -128,7 +152,8 @@ enum { WSTATE_READY = 0, WSTATE_NOAMMO, WSTATE_NOTFOUND };
 typedef struct {
   /* settings */
   int bShowFps, bShowCamera, bShowCheat;
-  int iCrosshairMode;           /* IOSTOUCH_CROSS_* (tray AIM: target -> fixed -> off) */
+  int iCrosshairMode;           /* IOSTOUCH_CROSS_TARGET/_FIXED/_OFF (AIM's panel, MODE) */
+  int iCrosshairSize;           /* IOSTOUCH_CROSS_LARGE.._DOT (AIM's panel, SIZE) */
 
   int iMode;                    /* IOSTOUCH_HIDDEN / _GAMEPLAY / _MENU */
   IOSTouchHud hud;
@@ -167,6 +192,10 @@ typedef struct {
   float fSaveRing, fLoadRing, fMenuRing, afWheelRing[2];
 
   int bTrayOpen;
+  int bAimPanelOpen;            /* AIM's panel, under the tray (closes with it) */
+  IOSTouchRect rAimPanel;       /* where (points), while open */
+  float fAimRing;               /* AIM held: its ring, 0..1 */
+  double fStatusBottom;         /* full screen: the status line's bottom as the view placed it (NEXT LEVEL goes under it) */
   int bLevelListOpen;
   int ctLevels;
 
@@ -180,6 +209,7 @@ typedef struct {
 
   /* haptics the view still has to give (it zeroes them) */
   int ctWheelTicks, ctCameraTaps, ctLevelTicks, ctAimFireTicks; /* (ctAimFireTicks: the aim stick began to fire) */
+  int ctPanelTicks, ctPanelResets, ctNextLevelTaps; /* a chip chosen (selection); a row or everything reset; NEXT LEVEL */
 
   /* a short message (IOSTouch_ShowMessage, or the core's own) */
   char szMessage[192];
@@ -225,14 +255,33 @@ int  IOSTouchCore_TakesTouchAt(double x, double y);
 /* Whether the overlay's crosshair shows now (in play, the game says so with a place on the screen,
    no wheel or level list over it, the crosshair mode not OFF); where (points) */
 int  IOSTouchCore_CrosshairShows(double *pfX, double *pfY);
-int  IOSTouchCore_CrosshairMode(void); /* IOSTOUCH_CROSS_* (the setting) */
+int  IOSTouchCore_CrosshairMode(void); /* IOSTOUCH_CROSS_TARGET/_FIXED/_OFF (the setting) */
+int  IOSTouchCore_CrosshairSize(void); /* IOSTOUCH_CROSS_LARGE.._DOT (the setting) */
+
+/* Full screen: the status line's bottom as the view placed it (NEXT LEVEL moves under it) */
+void IOSTouchCore_SetStatusBottom(double y);
+
+/* AIM's panel (open while bAimPanelOpen): its rows, their names and chips, where they are */
+int  IOSTouchCore_AimRowShown(int row);           /* AIMROW_*: SIZE hides while MODE is OFF */
+const char *IOSTouchCore_AimRowName(int row);
+int  IOSTouchCore_AimChips(int row);
+const char *IOSTouchCore_AimChipLabel(int row, int chip);
+int  IOSTouchCore_AimChipChosen(int row, int chip);
+IOSTouchRect IOSTouchCore_AimChipRect(int row, int chip);
+IOSTouchRect IOSTouchCore_AimRowNameRect(int row);
+/* What a point on the open panel is on: 1 and *pRow, *pChip (a chip, or AIMROW_NAME), else 0 */
+int  IOSTouchCore_AimTargetAt(double x, double y, int *pRow, int *pChip);
+/* The panel's acts (what its touches do; the harness and rig call them too) */
+void IOSTouchCore_AimPick(int row, int chip, double now);
+void IOSTouchCore_AimRowReset(int row, double now);
+void IOSTouchCore_AimResetAll(double now);
 
 /* Buttons */
 int  IOSTouchCore_IsShown(int button);
 int  IOSTouchCore_ButtonAt(double x, double y);
-int  IOSTouchCore_IsLit(int button);  /* a finger on it, or a thumb held on MENU over it */
-int  IOSTouchCore_IsOn(int button);   /* a switch that is on (FPS, CAMERA, CHEAT, SLOW, FOLLOW; AIM unless off) */
-const char *IOSTouchCore_Label(int button, char *buf, int size); /* what it says now (SLOW's speed, AIM's mode) */
+int  IOSTouchCore_IsLit(int button);  /* a finger on it, or a thumb held on MENU over it (AIM: also while its panel is open) */
+int  IOSTouchCore_IsOn(int button);   /* a switch that is on (FPS, CAMERA, CHEAT; AIM unless off) */
+const char *IOSTouchCore_Label(int button, char *buf, int size); /* what it says now (AIM's mode) */
 
 /* The wheel (open) */
 int    IOSTouchCore_WheelSlices(void);

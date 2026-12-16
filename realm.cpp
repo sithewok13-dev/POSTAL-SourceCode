@@ -1702,8 +1702,6 @@ bool CRealm::IsEndOfLevelGoalMet(bool bEndLevelKey)
 	AndroidSetShowEndLevelKey(showAndroidKey);
 #endif
 
-	bool bEnd = true;
-
 	if (m_bPressedEndLevelKey)
 	{
 		m_bPressedEndLevelKey = false;
@@ -1711,6 +1709,29 @@ bool CRealm::IsEndOfLevelGoalMet(bool bEndLevelKey)
 		if (m_time.GetGameTime() > 1000)
 			bEndLevelKey = true;
 	}
+
+	// Added: iOS: the check itself is EndOfLevelGoal (IOS_NextLevelKeyEnds asks it too)
+	bool bEnd = EndOfLevelGoal(bEndLevelKey);
+
+#if defined(DEBUG_LEVEL_CHEAT)
+	//You can actually win a challenge without using this cheat.
+	if (!bEnd)
+	{
+		return bEndLevelKey;
+	}
+#endif
+
+	return bEnd;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Added: iOS: the end-of-level goal check of IsEndOfLevelGoalMet, without its
+// side effects (the debug skip's flag), so it can also be asked what the
+// next-level key would do.
+////////////////////////////////////////////////////////////////////////////////
+bool CRealm::EndOfLevelGoal(bool bEndLevelKey)
+{
+	bool bEnd = true;
 
 	switch (m_ScoringMode)
 	{
@@ -1805,15 +1826,23 @@ bool CRealm::IsEndOfLevelGoalMet(bool bEndLevelKey)
 			break;
 	}
 
-#if defined(DEBUG_LEVEL_CHEAT)
-	//You can actually win a challenge without using this cheat.
-	if (!bEnd)
-	{
-		return bEndLevelKey;
-	}
-#endif
-
 	return bEnd;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Added: iOS: whether pressing the next-level key now would end the level (and
+// the level wouldn't end without it): the touch controls' NEXT LEVEL button
+// shows exactly then. The same check as IsEndOfLevelGoalMet's.
+////////////////////////////////////////////////////////////////////////////////
+bool CRealm::IOS_NextLevelKeyEnds(void)
+{
+	if (EndOfLevelGoal(false))
+		return false;
+#if defined(DEBUG_LEVEL_CHEAT)
+	return true;	// (IsEndOfLevelGoalMet: the key always ends the level then)
+#else
+	return EndOfLevelGoal(true);
+#endif
 }
 
 

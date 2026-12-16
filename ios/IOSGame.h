@@ -1,5 +1,5 @@
 // POSTAL for iOS: the game side of the touch controls and the extras
-// (cheat, level list, follow cam, slow motion, autoplay, saving and loading).
+// (cheat, level list, NEXT LEVEL, saving and loading).
 // Called from small "Added: iOS" hooks in the engine; talks to the overlay
 // only through IOSTouch.h. Built for the app (PLATFORM_IOS) and for the Linux
 // test rig (POSTAL_RIG, with ios/rig/IOSTouchRig.c standing in for the overlay).
@@ -18,6 +18,7 @@ enum {
 	IOSGAME_PLAY_QUICKSAVE  = 1 << 2,	// save to the quick slot now
 	IOSGAME_PLAY_ABORT      = 1 << 3,	// leave the level (a load, a level pick or autoplay follows)
 	IOSGAME_PLAY_ASKABORT   = 1 << 4,	// ask "quit this level?" first (LOAD tapped)
+	IOSGAME_PLAY_NEXTLEVEL  = 1 << 5,	// NEXT LEVEL tapped: the next-level key (F1) this frame
 };
 
 // What the main game loop does after the level ends (game.cpp)
@@ -30,8 +31,9 @@ enum {
 
 class CCamera;
 
-// Every frame of play (play.cpp CoreLoopRender, after Update): the realm, the player, the camera
-void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive);
+// Every frame of play (play.cpp CoreLoopRender, after Update): the realm, the player, the camera;
+// bLive: live input (not a demo); bSinglePlayer: not a network game nor the ending's demo
+void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer);
 // A level's realm is about to be cleared or deleted (play.cpp): forget its dude and camera
 void IOSGame_LevelGone(void);
 // Every frame shown, before IOSGame_Present (Bdisp): the frame as 0xAARRGGBB pixels, for photos
@@ -50,11 +52,9 @@ U32 IOSGame_Input(U32 input);
 bool IOSGame_Move(double* pdVel, double* pdAngle);
 bool IOSGame_Aim(double* pdAngle);
 
-// The camera's target (play.cpp): false = follow the dude as usual
-bool IOSGame_CameraTarget(CRealm* prealm, double* pdX, double* pdY, double* pdZ);
 
-// Game time per real time: 1, 0.5, 0.25, or 0 while the wheel/list holds the game
-double IOSGame_TimeScale(void);
+// The wheel or the level list holds the game still (its clock stops)
+bool IOSGame_HoldsGame(void);
 
 // The quick save slot's file (rspix path)
 const char* IOSGame_QuickSaveFile(void);

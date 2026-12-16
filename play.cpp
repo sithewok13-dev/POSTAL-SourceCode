@@ -2783,9 +2783,12 @@ class CPlayInput : public CPlay
 
 #if PLATFORM_IOS || defined(POSTAL_RIG)
 				// Added: iOS: what the touch buttons asked for
+				bool bIOSEndLevelKey = false;
 				if (!pinfo->IsMP())
 					{
 					unsigned uIOS = IOSGame_TakePlayRequests();
+					// NEXT LEVEL: as if the next-level key (F1) were pressed this frame
+					bIOSEndLevelKey = (uIOS & IOSGAME_PLAY_NEXTLEVEL) != 0;
 					if (uIOS & IOSGAME_PLAY_QUICKSAVE)
 						{
 						if (Game_SavePlayersGame((char*)IOSGame_QuickSaveFile(), prealm->m_flags.sDifficulty) == SUCCESS)
@@ -2833,6 +2836,11 @@ class CPlayInput : public CPlay
 
 					// Always default to "not pressed" for the "end-the-level-now" key
 					bool bEndLevelKey = false;
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+					// Added: iOS: the touch NEXT LEVEL button presses the next-level key (live play only)
+					if (bIOSEndLevelKey && !g_bLastLevelDemo && GetInputMode() == INPUT_MODE_LIVE)
+						bEndLevelKey = true;
+#endif
 
 					// If not in special end-of-the-game-demo-mode...
 					if (!g_bLastLevelDemo)
@@ -3994,31 +4002,18 @@ class CPlayRealm : public CPlay
 							{
 							// In non-network mode, time flows freely
 #if PLATFORM_IOS || defined(POSTAL_RIG)
-							// Added: iOS: slow motion runs the clock at 1/2 or 1/4; the weapon
-							// wheel and the level list hold it still (0)
-							static int32_t s_lIOSLastReal = 0;
-							bIOSHold = IOSGame_TimeScale() <= 0.0;
-							if (IOSGame_TimeScale() >= 1.0)
+							// Added: iOS: the weapon wheel and the level list hold the clock still
+							bIOSHold = IOSGame_HoldsGame();
+							if (!bIOSHold)
 								prealm->m_time.Update();
 							else
 								{
-								static double s_dIOSCarry = 0;
-								int32_t lIOSNow = rspGetMilliseconds();
-								int32_t lIOSElapsed = lIOSNow - s_lIOSLastReal;
-								if (lIOSElapsed < 0 || lIOSElapsed > 100)
-									lIOSElapsed = 33;
-								s_dIOSCarry += lIOSElapsed * IOSGame_TimeScale();
-								int32_t lIOSStep = (int32_t)s_dIOSCarry;
-								s_dIOSCarry -= lIOSStep;
-								if (lIOSStep > 0)
-									prealm->m_time.Update(lIOSStep);
-								// Keep the clock's idea of real time current, so leaving
-								// slow motion or the hold doesn't add a jump
+								// Keep the clock's idea of real time current, so letting go
+								// of the hold doesn't add a jump
 								prealm->m_time.Suspend();
 								prealm->m_time.Update();
 								prealm->m_time.Resume();
 								}
-							s_lIOSLastReal = rspGetMilliseconds();
 #else
 							prealm->m_time.Update();
 #endif
@@ -4064,17 +4059,9 @@ class CPlayRealm : public CPlay
 					// Track the local dude with the grip/camera and adjust the sound, too
 					CDude* pdudeLocal = pinfo->LocalDudePointer();
 #if PLATFORM_IOS || defined(POSTAL_RIG)
-					// Added: iOS: the touch controls' frame, and the follow cam's target
-					IOSGame_PlayFrame(prealm, pdudeLocal, pinfo->Camera(), GetInputMode() == INPUT_MODE_LIVE);
-					double dIOSX, dIOSY, dIOSZ;
-					if (IOSGame_CameraTarget(prealm, &dIOSX, &dIOSY, &dIOSZ))
-						{
-						int16_t	sX, sY;
-						prealm->Map3Dto2D(dIOSX, dIOSY, dIOSZ, &sX, &sY);
-						pinfo->Grip()->TrackTarget(sX, sY, 30);
-						SetSoundLocation(dIOSX, dIOSY, dIOSZ);
-						}
-					else
+					// Added: iOS: the touch controls' frame
+					IOSGame_PlayFrame(prealm, pdudeLocal, pinfo->Camera(), GetInputMode() == INPUT_MODE_LIVE,
+						!pinfo->IsMP() && !g_bLastLevelDemo);
 #endif
 					if (pdudeLocal != NULL)
 						{

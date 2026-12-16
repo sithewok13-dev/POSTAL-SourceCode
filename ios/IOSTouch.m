@@ -23,6 +23,7 @@
 #define KEY_SHOW_FPS    @"iosTouchShowFps"
 #define KEY_SHOW_CAMERA @"iosTouchShowCamera"
 #define KEY_CROSSHAIR   @"iosTouchCrosshairMode"
+#define KEY_CROSS_SIZE  @"iosTouchCrosshairSize"
 /* (the cheat icon is not kept: the cheat itself starts off each launch, and the icon with it) */
 
 #define CAMERA_SOUND 1108 /* iOS's shutter */
@@ -49,6 +50,7 @@ static CGImageRef MakeImageRGBA(const unsigned char *pub, int w, int h)
 /* ---------------------------------------------------------------- looks */
 static UIColor *Grey(CGFloat w, CGFloat a) { return [UIColor colorWithWhite:w alpha:a]; }
 static UIColor *Gold(CGFloat a) { return [UIColor colorWithRed:1.0 green:0.78 blue:0.25 alpha:a]; }
+static UIColor *PanelGold(CGFloat a) { return [UIColor colorWithRed:1.0 green:0.75 blue:0.24 alpha:a]; } /* (the house HUD panel's chips, NEXT LEVEL) */
 static UIColor *RingBlue(void) { return [UIColor colorWithRed:0.47 green:0.78 blue:1.0 alpha:0.95]; }
 
 static UIFont *CondensedBold(CGFloat size)
@@ -189,8 +191,13 @@ typedef struct {
      game), its dark outline and its white (red while firing) marks; made once, only moved */
   CALayer *crossLayer;
   CAShapeLayer *crossOutline, *crossMarks;
-  UIBezierPath *crossPath, *crossPathLocked; /* (made once: the ring as usual, and ~20% smaller when locked on someone) */
-  int iCrossLook; /* what it was set for: -1 none yet, else bit 0 red (firing), bit 1 locked */
+  UIBezierPath *aCrossPath[4][2]; /* (made once: per size, the usual and the locked-on look) */
+  int iCrossLook; /* what it was set for: -1 none yet, else bit 0 red (firing), bit 1 locked, bits 2-3 the size */
+  /* AIM's panel (under the tray): its backing, the rows' names, the chips (drawn where the core says) */
+  UIView *aimPanel;
+  UILabel *aAimRowNames[AIMROW_COUNT];
+  UILabel *aAimChips[AIMROW_COUNT][4];
+  UINotificationFeedbackGenerator *doneTap;
   CAShapeLayer *aimFireRing;   /* ...its faint ring where it starts to fire */
   UIView *aTrayBack[2];
   UILabel *versionLabel, *fpsLabel, *messageLabel;
@@ -218,7 +225,7 @@ typedef struct {
   UISelectionFeedbackGenerator *selTick;
   UIImpactFeedbackGenerator *lightTap;
   /* the settings as saved */
-  int bFpsSaved, bCameraSaved, iCrossSaved;
+  int bFpsSaved, bCameraSaved, iCrossSaved, iCrossSizeSaved;
   int bExecWanted, bExecShownNow, bExecFading; /* EXECUTE: whether it should show, whether it does (fading in or shown) */
   int iLooksKey;
 }
@@ -278,9 +285,11 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   k->bShowFps = [d boolForKey:KEY_SHOW_FPS] ? 1 : 0;
   if ([d objectForKey:KEY_SHOW_CAMERA]) k->bShowCamera = [d boolForKey:KEY_SHOW_CAMERA] ? 1 : 0;
   if ([d objectForKey:KEY_CROSSHAIR]) k->iCrosshairMode = (int)[d integerForKey:KEY_CROSSHAIR]; /* (a bad value reads as TARGET) */
+  if ([d objectForKey:KEY_CROSS_SIZE]) k->iCrosshairSize = (int)[d integerForKey:KEY_CROSS_SIZE]; /* (a bad value reads as LARGE) */
   bFpsSaved = k->bShowFps;
   bCameraSaved = k->bShowCamera;
   iCrossSaved = k->iCrosshairMode;
+  iCrossSizeSaved = k->iCrosshairSize;
 
   for (int i = 0; i < 2; i++) {
     aTrayBack[i] = MakeBack(IOSTOUCH_TRAY_BACK);
@@ -311,6 +320,29 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   for (int b = BTN_TRAY_FIRST; b <= BTN_TRAY_LAST; b++) [self bringSubviewToFront:aViews[b]];
   [self insertSubview:aTrayBack[0] belowSubview:aViews[BTN_TRAY_FIRST]];
   [self insertSubview:aTrayBack[1] belowSubview:aViews[BTN_TRAY_FIRST]];
+  /* AIM's panel, over the tray */
+  aimPanel = MakeBack(14.0);
+  aimPanel.backgroundColor = Grey(0.0, 0.62);
+  [self addSubview:aimPanel];
+  for (int row = 0; row < AIMROW_COUNT; row++) {
+    aAimRowNames[row] = MakeLabel(13, 0.92);
+    aAimRowNames[row].font = [UIFont boldSystemFontOfSize:13];
+    aAimRowNames[row].textAlignment = NSTextAlignmentLeft;
+    aAimRowNames[row].text = [NSString stringWithUTF8String:IOSTouchCore_AimRowName(row)];
+    [self addSubview:aAimRowNames[row]];
+    for (int i = 0; i < 4; i++) {
+      UILabel *c = MakeLabel(11, 0.95);
+      c.font = [UIFont boldSystemFontOfSize:11];
+      c.adjustsFontSizeToFitWidth = YES;
+      c.minimumScaleFactor = 0.7;
+      c.layer.cornerRadius = IOSTOUCH_CHIP_H * 0.5;
+      c.layer.borderWidth = 1.5;
+      c.clipsToBounds = YES;
+      c.text = [NSString stringWithUTF8String:IOSTouchCore_AimChipLabel(row, i)];
+      aAimChips[row][i] = c;
+      [self addSubview:c];
+    }
+  }
 
   UIColor *white = Grey(1.0, 0.92);
   NSAttributedString *s;
@@ -401,6 +433,7 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
 
   selTick = [[UISelectionFeedbackGenerator alloc] init];
   lightTap = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+  doneTap = [[UINotificationFeedbackGenerator alloc] init];
 
   statusLabel = MakeLabel(13, 1.0);
   goalLabel = MakeLabel(12, 1.0);
@@ -473,24 +506,22 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   else if (b == BTN_SAVE || b == BTN_LOAD || b == BTN_MENU) {
     l.font = [UIFont boldSystemFontOfSize:fmax(8.0, ph * 0.33)];
   }
-  else if (b == BTN_SLOWMO) {
-    l.font = [UIFont boldSystemFontOfSize:12];
-    l.textColor = Gold(1.0);
+  else if (b == BTN_NEXTLEVEL) {
+    /* the gold pill: white bold letters, one line */
+    l.numberOfLines = 1;
+    l.font = [UIFont boldSystemFontOfSize:15];
+    l.textColor = Grey(1.0, 1.0);
+    l.layer.borderWidth = 2.0;
   }
   else if (b >= BTN_TRAY_FIRST) {
     l.font = [UIFont boldSystemFontOfSize:9];
   }
-  if (b != BTN_FIRE) l.backgroundColor = Grey(0.12, 0.52);
+  if (b != BTN_FIRE && b != BTN_NEXTLEVEL) l.backgroundColor = Grey(0.12, 0.52);
   if (b == BTN_CAMERA) {
     /* (a glyph inside the round button, about the size of SAVE's letters' block) */
     NSAttributedString *s = Symbol(@"camera.fill", fmin(16.0, fmax(10.0, p->r * 0.7)), Grey(1.0, 0.92));
     if (s) l.attributedText = s;
     else l.text = @"CAM";
-  }
-  if (b == BTN_FOLLOWNEXT) {
-    NSAttributedString *s = Symbol(@"arrowtriangle.right.fill", fmin(14.0, fmax(9.0, p->r * 0.6)), Grey(1.0, 0.92));
-    if (s) l.attributedText = s;
-    else l.text = @">";
   }
   if (b == BTN_CHEAT) {
     const CGFloat sz = fmax(16.0, p->r * 2 * 0.56);
@@ -557,9 +588,14 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
     }
     [self placeButton:b]; /* (the tray changes with what it holds; the strip when FPS is switched) */
     const int bLit = IOSTouchCore_IsLit(b), bOn = IOSTouchCore_IsOn(b);
-    CGFloat alpha = (bLit || bOn || b >= BTN_TRAY_FIRST) ? 1.0 : IOSTOUCH_IDLE_ALPHA;
+    /* (NEXT LEVEL: at full, as the lit switches: the gold pill is the prompt) */
+    CGFloat alpha = (bLit || bOn || b >= BTN_TRAY_FIRST || b == BTN_NEXTLEVEL) ? 1.0 : IOSTOUCH_IDLE_ALPHA;
     if (l.alpha != alpha && !(b == BTN_EXECUTE && bExecFading)) l.alpha = alpha;
-    if (b != BTN_FIRE) {
+    if (b == BTN_NEXTLEVEL) {
+      l.backgroundColor = PanelGold(bLit ? 0.9 : 0.65);
+      l.layer.borderColor = PanelGold(1.0).CGColor;
+    }
+    else if (b != BTN_FIRE) {
       UIColor *bg = bLit ? Grey(1.0, 0.30) : Grey(0.12, 0.52);
       l.backgroundColor = bg;
       l.layer.borderColor = bOn ? Gold(0.95).CGColor : Grey(1.0, 0.65).CGColor;
@@ -582,6 +618,7 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
   [self setRing:BTN_MENU progress:k->fMenuRing];
   [self setRing:BTN_NEXTWPN progress:k->afWheelRing[0]];
   [self setRing:BTN_PREVWPN progress:k->afWheelRing[1]];
+  [self setRing:BTN_TRAY_AIM progress:k->fAimRing];
 
   /* the stick, only under the thumb */
   if (k->bStickActive && k->iMode == IOSTOUCH_GAMEPLAY) {
@@ -610,8 +647,11 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
     if (bShow) SetFrameOf(aTrayBack[i], &k->arTrayBack[i]);
     if (aTrayBack[i].hidden == bShow) aTrayBack[i].hidden = !bShow;
   }
-  if (bTray) versionLabel.center = CGPointMake(k->fVersionX, k->fVersionY);
-  if (versionLabel.hidden == bTray) versionLabel.hidden = !bTray;
+  /* (the build stamp hides while AIM's panel is open: the panel is where it was) */
+  const int bVersion = bTray && !k->bAimPanelOpen;
+  if (bVersion) versionLabel.center = CGPointMake(k->fVersionX, k->fVersionY);
+  if (versionLabel.hidden == bVersion) versionLabel.hidden = !bVersion;
+  [self syncAimPanel:bTray];
 
   /* the FPS readout (not under the open tray) */
   SetFrameOf(fpsLabel, &k->rFps);
@@ -629,7 +669,16 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
     messageLabel.text = [NSString stringWithUTF8String:k->szMessage] ?: @"";
     const CGSize sz = [messageLabel sizeThatFits:CGSizeMake(self.bounds.size.width - 40, 22)];
     messageLabel.bounds = CGRectMake(0, 0, fmin(sz.width + 24, self.bounds.size.width - 24), 22);
-    messageLabel.center = CGPointMake(k->fMessageX, k->fMessageY);
+  }
+  if (bMsg) {
+    /* under NEXT LEVEL while it shows */
+    CGFloat my = k->fMessageY;
+    if (IOSTouchCore_IsShown(BTN_NEXTLEVEL)) {
+      const IOSTouchButton *n = &k->aButtons[BTN_NEXTLEVEL];
+      my = fmax(my, n->y + n->r + 4.0 + 11.0);
+    }
+    const CGPoint mc = CGPointMake(k->fMessageX, my);
+    if (!CGPointEqualToPoint(messageLabel.center, mc)) messageLabel.center = mc;
   }
   if (messageLabel.hidden == bMsg) messageLabel.hidden = !bMsg;
 
@@ -659,6 +708,18 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
     [lightTap impactOccurred];
     w->ctCameraTaps = 0;
   }
+  if (w->ctNextLevelTaps > 0) {
+    [lightTap impactOccurred]; /* (NEXT LEVEL) */
+    w->ctNextLevelTaps = 0;
+  }
+  if (w->ctPanelTicks > 0) {
+    [selTick selectionChanged]; /* (a chip of AIM's panel) */
+    w->ctPanelTicks = 0;
+  }
+  if (w->ctPanelResets > 0) {
+    [doneTap notificationOccurred:UINotificationFeedbackTypeSuccess]; /* (a row, or everything, back to the defaults) */
+    w->ctPanelResets = 0;
+  }
   [self saveSettings];
 }
 
@@ -669,6 +730,45 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
   if (bFpsSaved != k->bShowFps) { bFpsSaved = k->bShowFps; [d setBool:(k->bShowFps ? YES : NO) forKey:KEY_SHOW_FPS]; }
   if (bCameraSaved != k->bShowCamera) { bCameraSaved = k->bShowCamera; [d setBool:(k->bShowCamera ? YES : NO) forKey:KEY_SHOW_CAMERA]; }
   if (iCrossSaved != k->iCrosshairMode) { iCrossSaved = k->iCrosshairMode; [d setInteger:(NSInteger)k->iCrosshairMode forKey:KEY_CROSSHAIR]; }
+  if (iCrossSizeSaved != k->iCrosshairSize) { iCrossSizeSaved = k->iCrosshairSize; [d setInteger:(NSInteger)k->iCrosshairSize forKey:KEY_CROSS_SIZE]; }
+}
+
+/* ---------------------------------------------------------------- AIM's panel */
+/* As the core lays it out: the backing, each shown row's name and its chips (the chosen one gold) */
+- (void)syncAimPanel:(int)bTray
+{
+  const IOSTouchCore *k = IOSTouchCore_Get();
+  const int bOpen = bTray && k->bAimPanelOpen;
+  if (aimPanel.hidden == bOpen) aimPanel.hidden = !bOpen;
+  if (bOpen) SetFrameOf(aimPanel, &k->rAimPanel);
+  for (int row = 0; row < AIMROW_COUNT; row++) {
+    const int bRow = bOpen && IOSTouchCore_AimRowShown(row);
+    UILabel *n = aAimRowNames[row];
+    if (n.hidden == bRow) n.hidden = !bRow;
+    if (bRow) {
+      IOSTouchRect r = IOSTouchCore_AimRowNameRect(row);
+      r.x0 += IOSTOUCH_PANEL_PAD_X;
+      SetFrameOf(n, &r);
+    }
+    for (int i = 0; i < 4; i++) {
+      UILabel *c = aAimChips[row][i];
+      const int bChip = bRow && i < IOSTouchCore_AimChips(row);
+      if (c.hidden == bChip) c.hidden = !bChip;
+      if (!bChip) continue;
+      const IOSTouchRect r = IOSTouchCore_AimChipRect(row, i);
+      SetFrameOf(c, &r);
+      const int bChosen = IOSTouchCore_AimChipChosen(row, i);
+      c.backgroundColor = bChosen ? PanelGold(0.45) : Grey(1.0, 0.10);
+      c.layer.borderColor = bChosen ? PanelGold(1.0).CGColor : Grey(1.0, 0.45).CGColor;
+    }
+  }
+  if (bOpen) {
+    [self bringSubviewToFront:aimPanel];
+    for (int row = 0; row < AIMROW_COUNT; row++) {
+      [self bringSubviewToFront:aAimRowNames[row]];
+      for (int i = 0; i < 4; i++) [self bringSubviewToFront:aAimChips[row][i]];
+    }
+  }
 }
 
 /* ---------------------------------------------------------------- the game's info (full screen) */
@@ -726,6 +826,7 @@ static void PlaceLine(UILabel *l, NSAttributedString *text, CGFloat x0, CGFloat 
   if ([key isEqualToString:(infoKey ?: @"-")]) return;
   infoKey = key;
   for (UILabel *l in @[ statusLabel, goalLabel, healthLabel, weaponLabel, deadLabel ]) l.hidden = YES;
+  IOSTouchCore_SetStatusBottom(0.0);
   if (!bShow) return;
 
   /* the status line (and the goal under it) between the top row's groups, shrunk to fit; where even the
@@ -746,6 +847,9 @@ static void PlaceLine(UILabel *l, NSAttributedString *text, CGFloat x0, CGFloat 
     const CGFloat ys = goal.length ? r->y0 + rh * 0.30 : (r->y0 + r->y1) * 0.5;
     if (st.length) PlaceLine(statusLabel, Outlined(st, StatusFont(size), Grey(1.0, 1.0)), r->x0, r->x1, ys, size + 6.0);
     if (goal.length) PlaceLine(goalLabel, Outlined(goal, GoalFont(size - 1.0), Gold(1.0)), r->x0, r->x1, r->y0 + rh * 0.74, size + 5.0);
+    /* NEXT LEVEL goes under the status line (below the top row, or this, if lower) */
+    IOSTouchCore_SetStatusBottom(fmax(statusLabel.hidden ? 0.0 : CGRectGetMaxY(statusLabel.frame),
+                                      goalLabel.hidden ? 0.0 : CGRectGetMaxY(goalLabel.frame)));
   }
 
   /* health (red below 20) and kevlar, bottom left */
@@ -788,37 +892,52 @@ static void PlaceLine(UILabel *l, NSAttributedString *text, CGFloat x0, CGFloat 
 }
 
 /* ---------------------------------------------------------------- the crosshair */
-/* A ring 30 pt across, four short ticks outside it (up, down, left, right) and a dot in the middle: white
-   marks 2 pt wide over the same in black 5 pt wide (an outline that reads on snow and on dark ground);
-   red while FIRE is held. Locked on someone (Target mode, the game says so) the ring is drawn smaller
-   (CROSS_R_LOCKED), the ticks and dot as they are. Its layer sits under every view and takes no touches. */
+/* LARGE: a ring 30 pt across, four short ticks outside it (up, down, left, right) and a dot in the middle:
+   white marks 2 pt wide over the same in black 5 pt wide (an outline that reads on snow and on dark
+   ground); red while FIRE is held. Locked on someone (Target mode, the game says so) the ring is drawn
+   smaller (CROSS_R_LOCKED), the ticks and dot as they are. MEDIUM and SMALL: the same at 70% and 50%
+   (the lines a little thinner). DOT: a small white dot with a thin dark outline, a little bigger when
+   locked on. AIM's panel picks the size. Its layer sits under every view and takes no touches. */
 #define CROSS_R      15.0
 #define CROSS_R_LOCKED 12.0
 #define CROSS_TICK0  18.0
 #define CROSS_TICK1  25.0
 #define CROSS_DOT    1.6
 #define CROSS_SIZE   56.0
-static UIBezierPath *CrossPath(CGFloat ringR)
+#define CROSS_DOT_R  2.6  /* DOT */
+#define CROSS_DOT_R_LOCKED 3.6
+static const CGFloat _afCrossScale[4] = { 1.0, 0.7, 0.5, 1.0 };
+static const CGFloat _afCrossLine[4] = { 2.0, 1.8, 1.6, 0.0 };    /* the white marks (DOT: filled) */
+static const CGFloat _afCrossEdge[4] = { 5.0, 4.4, 3.8, 2.0 };    /* the dark outline under them */
+static UIBezierPath *CrossPath(int iSize, int bLocked)
 {
   const CGPoint c = CGPointMake(CROSS_SIZE * 0.5, CROSS_SIZE * 0.5);
-  UIBezierPath *p = [UIBezierPath bezierPathWithArcCenter:c radius:ringR startAngle:0 endAngle:2 * M_PI clockwise:YES];
+  if (iSize == IOSTOUCH_CROSS_DOT) {
+    const CGFloat r = bLocked ? CROSS_DOT_R_LOCKED : CROSS_DOT_R;
+    return [UIBezierPath bezierPathWithArcCenter:c radius:r startAngle:0 endAngle:2 * M_PI clockwise:YES];
+  }
+  const CGFloat k = _afCrossScale[iSize];
+  UIBezierPath *p = [UIBezierPath bezierPathWithArcCenter:c radius:(bLocked ? CROSS_R_LOCKED : CROSS_R) * k startAngle:0 endAngle:2 * M_PI clockwise:YES];
   for (int i = 0; i < 4; i++) {
     const CGFloat dx = (i == 0) - (i == 1), dy = (i == 2) - (i == 3);
-    [p moveToPoint:CGPointMake(c.x + dx * CROSS_TICK0, c.y + dy * CROSS_TICK0)];
-    [p addLineToPoint:CGPointMake(c.x + dx * CROSS_TICK1, c.y + dy * CROSS_TICK1)];
+    [p moveToPoint:CGPointMake(c.x + dx * CROSS_TICK0 * k, c.y + dy * CROSS_TICK0 * k)];
+    [p addLineToPoint:CGPointMake(c.x + dx * CROSS_TICK1 * k, c.y + dy * CROSS_TICK1 * k)];
   }
-  [p moveToPoint:CGPointMake(c.x + CROSS_DOT, c.y)];
-  [p addArcWithCenter:c radius:CROSS_DOT startAngle:0 endAngle:2 * M_PI clockwise:YES]; /* (the dot: a tiny ring, stroked) */
+  const CGFloat d = fmax(1.0, CROSS_DOT * k);
+  [p moveToPoint:CGPointMake(c.x + d, c.y)];
+  [p addArcWithCenter:c radius:d startAngle:0 endAngle:2 * M_PI clockwise:YES]; /* (the dot: a tiny ring, stroked) */
   return p;
 }
 
 - (void)makeCrosshair
 {
-  crossPath = CrossPath(CROSS_R);
-  crossPathLocked = CrossPath(CROSS_R_LOCKED);
-  UIBezierPath *p = crossPath;
+  for (int z = 0; z < 4; z++) {
+    for (int l = 0; l < 2; l++) aCrossPath[z][l] = CrossPath(z, l);
+  }
+  UIBezierPath *p = aCrossPath[IOSTOUCH_CROSS_LARGE][0];
   NSDictionary *none = @{ @"position" : [NSNull null], @"hidden" : [NSNull null], @"bounds" : [NSNull null],
-                          @"strokeColor" : [NSNull null], @"fillColor" : [NSNull null], @"path" : [NSNull null] };
+                          @"strokeColor" : [NSNull null], @"fillColor" : [NSNull null], @"path" : [NSNull null],
+                          @"lineWidth" : [NSNull null] };
   crossLayer = [CALayer layer];
   crossLayer.bounds = CGRectMake(0, 0, CROSS_SIZE, CROSS_SIZE);
   crossLayer.opacity = 0.9;
@@ -846,7 +965,8 @@ static UIBezierPath *CrossPath(CGFloat ringR)
   iCrossLook = -1;
 }
 
-/* Every frame: where the game says, at once (no animation), red while firing, the small ring while locked */
+/* Every frame: where the game says, at once (no animation), red while firing, the locked look while locked,
+   at the size AIM's panel picked */
 - (void)refreshCrosshair
 {
   double x, y;
@@ -856,15 +976,25 @@ static UIBezierPath *CrossPath(CGFloat ringR)
   crossLayer.position = CGPointMake(x, y);
   const IOSTouchHud *h = &IOSTouchCore_Get()->hud;
   const int bLocked = h->bCrossOnTarget && IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_TARGET;
-  const int iLook = (h->bFiring ? 1 : 0) | (bLocked ? 2 : 0);
-  if (iLook != iCrossLook) {
-    if (iCrossLook < 0 || ((iLook ^ iCrossLook) & 2)) {
-      CGPathRef path = (iLook & 2) ? crossPathLocked.CGPath : crossPath.CGPath; /* (both made once: only swapped) */
-      crossOutline.path = path;
-      crossMarks.path = path;
-    }
-    iCrossLook = iLook;
-    crossMarks.strokeColor = (iLook & 1) ? [UIColor colorWithRed:1.0 green:0.18 blue:0.12 alpha:1.0].CGColor : Grey(1.0, 1.0).CGColor;
+  const int iSize = IOSTouchCore_CrosshairSize();
+  const int iLook = (h->bFiring ? 1 : 0) | (bLocked ? 2 : 0) | (iSize << 2);
+  if (iLook == iCrossLook) return;
+  iCrossLook = iLook;
+  CGPathRef path = aCrossPath[iSize][bLocked ? 1 : 0].CGPath; /* (all made once: only swapped) */
+  crossOutline.path = path;
+  crossMarks.path = path;
+  crossOutline.lineWidth = _afCrossEdge[iSize];
+  UIColor *colour = (iLook & 1) ? [UIColor colorWithRed:1.0 green:0.18 blue:0.12 alpha:1.0] : Grey(1.0, 1.0);
+  if (iSize == IOSTOUCH_CROSS_DOT) {
+    /* a filled dot over a dark ring as wide as the outline: 1 pt of dark shows round it */
+    crossMarks.fillColor = colour.CGColor;
+    crossMarks.strokeColor = [UIColor clearColor].CGColor;
+    crossMarks.lineWidth = 0.0;
+  }
+  else {
+    crossMarks.fillColor = [UIColor clearColor].CGColor;
+    crossMarks.strokeColor = colour.CGColor;
+    crossMarks.lineWidth = _afCrossLine[iSize];
   }
 }
 
