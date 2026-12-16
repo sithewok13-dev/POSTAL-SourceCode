@@ -5435,6 +5435,66 @@ void CDude::Revive(				// Returns nothing.
 		}
 	}
 
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+////////////////////////////////////////////////////////////////////////////////
+// Added: iOS: the crosshair's spot (dude.h). The bullet path below is the one
+// CBulletFest::Fire walks (bulletFest.cpp), without firing, tracer or sound, from
+// the launch point CCharacter::ShootWeapon uses, at MAX_BULLET_RANGE (400).
+////////////////////////////////////////////////////////////////////////////////
+bool CDude::IOS_AimPoint(bool bTarget, int16_t* psX, int16_t* psY)
+	{
+	if (bTarget && m_pRealm)
+		{
+		const int16_t sAngle = rspMod360((int16_t)m_dRot);
+		const float fRateX = COSQ[sAngle], fRateZ = -SINQ[sAngle];
+		double dWeaponRelX, dWeaponRelY, dWeaponRelZ;
+		if (m_panimCur && m_panimCur->m_ptransRigid)
+			GetLinkPoint(m_panimCur->m_ptransRigid->GetAtTime(m_lAnimTime), &dWeaponRelX, &dWeaponRelY, &dWeaponRelZ);
+		else
+			{
+			// (standing and walking animations carry no gun position: where it is while
+			// firing -- measured: 17 ahead, 12 to his right, 28 up -- turned his way)
+			dWeaponRelX = 17.0 * fRateX - 12.0 * fRateZ;
+			dWeaponRelY = 28.0;
+			dWeaponRelZ = 17.0 * fRateZ + 12.0 * fRateX;
+			}
+		const float fX0 = (float)(m_dX + dWeaponRelX), fY0 = (float)(m_dY + dWeaponRelY), fZ0 = (float)(m_dZ + dWeaponRelZ);
+		float fPosX = fX0 + fRateX, fPosY = fY0, fPosZ = fZ0 + fRateZ, fTotal = 0.0f;
+		const int16_t sMaxX = m_pRealm->GetRealmWidth() + 10, sMaxZ = m_pRealm->GetRealmHeight() + (int16_t)fY0 + 10;
+		while (fPosX > -10 && fPosZ > -10 && fPosY > -512 && fPosX < sMaxX && fPosZ < sMaxZ && fPosY < 512)
+			{
+			if (fPosY <= m_pRealm->GetHeight((int16_t)fPosX, (int16_t)fPosZ))
+				break;									// a wall or the ground
+			if (fTotal > 400)
+				fPosY -= 1.0f;							// past its range it drops
+			fPosX += fRateX;
+			fPosZ += fRateZ;
+			fTotal += 1.0f;
+			}
+		R3DLine line;
+		line.X1 = fX0;	line.Y1 = fY0;	line.Z1 = fZ0;
+		line.X2 = fPosX;	line.Y2 = fPosY;	line.Z2 = fPosZ;
+		CSmash* psmash = NULL;
+		if (m_pRealm->m_smashatorium.QuickCheckClosest(&line,
+				CSmash::Character | CSmash::Barrel | CSmash::Mine,	// (FireBullets' defaults)
+				0,
+				CSmash::Dead | CSmash::AlmostDead,
+				&psmash, &m_smash)
+			&& psmash && psmash->m_pThing)
+			{
+			CThing* pthing = psmash->m_pThing;
+			Map3Dto2D((int16_t)pthing->GetX(), (int16_t)(pthing->GetY() + 30), (int16_t)pthing->GetZ(), psX, psY);
+			return true;
+			}
+		}
+	int16_t sRotY = rspMod360((int16_t)m_dRot);
+	double dX = m_dX + COSQ[sRotY] * 100.0;
+	double dZ = m_dZ - SINQ[sRotY] * 100.0;
+	Map3Dto2D((int16_t)dX, (int16_t)(m_dY + m_sprite.m_sRadius * 2), (int16_t)dZ, psX, psY);
+	return false;
+	}
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 // ShowTarget - If the targeting aid is turned on, then this will put the 
 //		          targeting sprite on the target.
@@ -5491,6 +5551,10 @@ void CDude::ShowTarget()
 	}
 	else
 		m_TargetSprite.m_sInFlags |= CSprite::InHidden;
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	// Added: iOS: the touch overlay draws a bigger crosshair at this spot (IOS_AimPoint)
+	m_TargetSprite.m_sInFlags |= CSprite::InHidden;
+#endif
 }
 /*
 void CDude::ShowTarget(void)

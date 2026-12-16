@@ -836,6 +836,14 @@ class CDude : public CCharacter
 		// Added: iOS: the touch controls' cheat sets this (ios/IOSGame.cpp)
 		void IOS_SetInvincible(bool bOn)	{ m_bInvincible = bOn; }
 		bool IOS_IsInvincible(void)	{ return m_bInvincible; }
+		// Added: iOS: where the touch overlay's crosshair goes, in scene coordinates.
+		// bTarget: on whatever a bullet fired now would hit (the bullet's own rules: from
+		// the gun, along his facing, stopped by walls and the ground, never the dude
+		// himself, writhers or the dead); otherwise, or with nothing in the way, the
+		// game's targeting marker spot (ShowTarget's: 100 units ahead at gun height;
+		// ShowTarget hides the small original on iOS). Returns true when on a target.
+		bool IOS_AimPoint(bool bTarget, int16_t* psX, int16_t* psY);
+
 		// Added: iOS: would EXECUTE do something now (the same tests the input does,
 		// without picking the victim): for the touch EXECUTE button to show only then
 		bool IOS_CanExecute(void)

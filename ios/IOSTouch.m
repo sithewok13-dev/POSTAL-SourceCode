@@ -22,6 +22,7 @@
 /* Kept in the app's settings (the house keys; each app keeps its own) */
 #define KEY_SHOW_FPS    @"iosTouchShowFps"
 #define KEY_SHOW_CAMERA @"iosTouchShowCamera"
+#define KEY_CROSSHAIR   @"iosTouchCrosshairMode"
 /* (the cheat icon is not kept: the cheat itself starts off each launch, and the icon with it) */
 
 #define CAMERA_SOUND 1108 /* iOS's shutter */
@@ -184,6 +185,12 @@ typedef struct {
   int bCheatIconOn;
   UIView *stickBase, *stickKnob;
   UIView *aimBase, *aimKnob;   /* the aim stick (as the move stick) */
+  /* the crosshair (where his shots go): a layer under every view (so under the buttons and sticks, over the
+     game), its dark outline and its white (red while firing) marks; made once, only moved */
+  CALayer *crossLayer;
+  CAShapeLayer *crossOutline, *crossMarks;
+  UIBezierPath *crossPath, *crossPathLocked; /* (made once: the ring as usual, and ~20% smaller when locked on someone) */
+  int iCrossLook; /* what it was set for: -1 none yet, else bit 0 red (firing), bit 1 locked */
   CAShapeLayer *aimFireRing;   /* ...its faint ring where it starts to fire */
   UIView *aTrayBack[2];
   UILabel *versionLabel, *fpsLabel, *messageLabel;
@@ -211,7 +218,7 @@ typedef struct {
   UISelectionFeedbackGenerator *selTick;
   UIImpactFeedbackGenerator *lightTap;
   /* the settings as saved */
-  int bFpsSaved, bCameraSaved;
+  int bFpsSaved, bCameraSaved, iCrossSaved;
   int bExecWanted, bExecShownNow, bExecFading; /* EXECUTE: whether it should show, whether it does (fading in or shown) */
   int iLooksKey;
 }
@@ -265,13 +272,15 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   self.multipleTouchEnabled = YES;
   self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 
-  /* the settings: no FPS, the camera icon on (the cheat icon starts hidden) */
+  /* the settings: no FPS, the camera icon on, the crosshair on Target (the cheat icon starts hidden) */
   IOSTouchCore *k = IOSTouchCore_Settings();
   NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
   k->bShowFps = [d boolForKey:KEY_SHOW_FPS] ? 1 : 0;
   if ([d objectForKey:KEY_SHOW_CAMERA]) k->bShowCamera = [d boolForKey:KEY_SHOW_CAMERA] ? 1 : 0;
+  if ([d objectForKey:KEY_CROSSHAIR]) k->iCrosshairMode = (int)[d integerForKey:KEY_CROSSHAIR]; /* (a bad value reads as TARGET) */
   bFpsSaved = k->bShowFps;
   bCameraSaved = k->bShowCamera;
+  iCrossSaved = k->iCrosshairMode;
 
   for (int i = 0; i < 2; i++) {
     aTrayBack[i] = MakeBack(IOSTOUCH_TRAY_BACK);
@@ -406,6 +415,7 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   }
   healthLabel.textAlignment = NSTextAlignmentLeft;
 
+  [self makeCrosshair];
   [self makeWheel];
   [self makeLevelPanel];
   iLooksKey = -1;
@@ -625,6 +635,7 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
 
 
   [self refreshInfo];
+  [self refreshCrosshair];
   [self syncWheel];
   [self syncLevels];
   [CATransaction commit];
@@ -657,6 +668,7 @@ static void SetFrameOf(UIView *v, const IOSTouchRect *r)
   NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
   if (bFpsSaved != k->bShowFps) { bFpsSaved = k->bShowFps; [d setBool:(k->bShowFps ? YES : NO) forKey:KEY_SHOW_FPS]; }
   if (bCameraSaved != k->bShowCamera) { bCameraSaved = k->bShowCamera; [d setBool:(k->bShowCamera ? YES : NO) forKey:KEY_SHOW_CAMERA]; }
+  if (iCrossSaved != k->iCrosshairMode) { iCrossSaved = k->iCrosshairMode; [d setInteger:(NSInteger)k->iCrosshairMode forKey:KEY_CROSSHAIR]; }
 }
 
 /* ---------------------------------------------------------------- the game's info (full screen) */
@@ -773,6 +785,87 @@ static void PlaceLine(UILabel *l, NSAttributedString *text, CGFloat x0, CGFloat 
     CGContextRestoreGState(c);
   }
   CGContextRestoreGState(c);
+}
+
+/* ---------------------------------------------------------------- the crosshair */
+/* A ring 30 pt across, four short ticks outside it (up, down, left, right) and a dot in the middle: white
+   marks 2 pt wide over the same in black 5 pt wide (an outline that reads on snow and on dark ground);
+   red while FIRE is held. Locked on someone (Target mode, the game says so) the ring is drawn smaller
+   (CROSS_R_LOCKED), the ticks and dot as they are. Its layer sits under every view and takes no touches. */
+#define CROSS_R      15.0
+#define CROSS_R_LOCKED 12.0
+#define CROSS_TICK0  18.0
+#define CROSS_TICK1  25.0
+#define CROSS_DOT    1.6
+#define CROSS_SIZE   56.0
+static UIBezierPath *CrossPath(CGFloat ringR)
+{
+  const CGPoint c = CGPointMake(CROSS_SIZE * 0.5, CROSS_SIZE * 0.5);
+  UIBezierPath *p = [UIBezierPath bezierPathWithArcCenter:c radius:ringR startAngle:0 endAngle:2 * M_PI clockwise:YES];
+  for (int i = 0; i < 4; i++) {
+    const CGFloat dx = (i == 0) - (i == 1), dy = (i == 2) - (i == 3);
+    [p moveToPoint:CGPointMake(c.x + dx * CROSS_TICK0, c.y + dy * CROSS_TICK0)];
+    [p addLineToPoint:CGPointMake(c.x + dx * CROSS_TICK1, c.y + dy * CROSS_TICK1)];
+  }
+  [p moveToPoint:CGPointMake(c.x + CROSS_DOT, c.y)];
+  [p addArcWithCenter:c radius:CROSS_DOT startAngle:0 endAngle:2 * M_PI clockwise:YES]; /* (the dot: a tiny ring, stroked) */
+  return p;
+}
+
+- (void)makeCrosshair
+{
+  crossPath = CrossPath(CROSS_R);
+  crossPathLocked = CrossPath(CROSS_R_LOCKED);
+  UIBezierPath *p = crossPath;
+  NSDictionary *none = @{ @"position" : [NSNull null], @"hidden" : [NSNull null], @"bounds" : [NSNull null],
+                          @"strokeColor" : [NSNull null], @"fillColor" : [NSNull null], @"path" : [NSNull null] };
+  crossLayer = [CALayer layer];
+  crossLayer.bounds = CGRectMake(0, 0, CROSS_SIZE, CROSS_SIZE);
+  crossLayer.opacity = 0.9;
+  crossLayer.hidden = YES;
+  crossLayer.actions = none;
+  crossOutline = [CAShapeLayer layer];
+  crossOutline.frame = crossLayer.bounds;
+  crossOutline.path = p.CGPath;
+  crossOutline.fillColor = [UIColor clearColor].CGColor;
+  crossOutline.strokeColor = Grey(0.0, 0.8).CGColor;
+  crossOutline.lineWidth = 5.0;
+  crossOutline.lineCap = kCALineCapRound;
+  crossOutline.actions = none;
+  crossMarks = [CAShapeLayer layer];
+  crossMarks.frame = crossLayer.bounds;
+  crossMarks.path = p.CGPath;
+  crossMarks.fillColor = [UIColor clearColor].CGColor;
+  crossMarks.strokeColor = Grey(1.0, 1.0).CGColor;
+  crossMarks.lineWidth = 2.0;
+  crossMarks.lineCap = kCALineCapRound;
+  crossMarks.actions = none;
+  [crossLayer addSublayer:crossOutline];
+  [crossLayer addSublayer:crossMarks];
+  [self.layer insertSublayer:crossLayer atIndex:0]; /* (under every view's layer) */
+  iCrossLook = -1;
+}
+
+/* Every frame: where the game says, at once (no animation), red while firing, the small ring while locked */
+- (void)refreshCrosshair
+{
+  double x, y;
+  const int bShow = IOSTouchCore_CrosshairShows(&x, &y);
+  if (crossLayer.hidden == bShow) crossLayer.hidden = !bShow;
+  if (!bShow) return;
+  crossLayer.position = CGPointMake(x, y);
+  const IOSTouchHud *h = &IOSTouchCore_Get()->hud;
+  const int bLocked = h->bCrossOnTarget && IOSTouchCore_CrosshairMode() == IOSTOUCH_CROSS_TARGET;
+  const int iLook = (h->bFiring ? 1 : 0) | (bLocked ? 2 : 0);
+  if (iLook != iCrossLook) {
+    if (iCrossLook < 0 || ((iLook ^ iCrossLook) & 2)) {
+      CGPathRef path = (iLook & 2) ? crossPathLocked.CGPath : crossPath.CGPath; /* (both made once: only swapped) */
+      crossOutline.path = path;
+      crossMarks.path = path;
+    }
+    iCrossLook = iLook;
+    crossMarks.strokeColor = (iLook & 1) ? [UIColor colorWithRed:1.0 green:0.18 blue:0.12 alpha:1.0].CGColor : Grey(1.0, 1.0).CGColor;
+  }
 }
 
 /* EXECUTE comes and goes with what the game says (IOSTouchCore_IsShown): a quick fade, not a pop */
@@ -1281,6 +1374,8 @@ void IOSTouch_SetWeaponIcon(int iSlice, const unsigned char *pubRGBA, int iWidth
 }
 
 int IOSTouch_HoldsGame(void) { return IOSTouchCore_HoldsGame(); }
+
+int IOSTouch_CrosshairMode(void) { return IOSTouchCore_CrosshairMode(); }
 
 void IOSTouch_ShowMessage(const char *pszText, double fSeconds)
 {

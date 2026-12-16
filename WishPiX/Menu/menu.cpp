@@ -242,6 +242,9 @@ static int16_t		ms_asMenuItemMouseHeight[MAX_MENU_ITEMS];	// Array of item heigh
 static int16_t		ms_sItemsPerColumn;			// Number of items per column
 
 static int16_t		ms_sCancel			= FALSE;	// TRUE to cancel current menu.
+#if defined(MOBILE) || PLATFORM_IOS || defined(POSTAL_RIG)
+char				g_szMenuBack[]	= "BACK";	// Added: iOS: the BACK item's text (menu.h)
+#endif
 
 static int16_t		ms_sItemsX			= 0;		// X position of menu items.
 static int16_t		ms_sItemsY			= 0;		// Y position of menu items.
@@ -506,6 +509,10 @@ inline bool NextItem(	// Returns true, if new item selected.
 #if defined(MOBILE) || PLATFORM_IOS || defined(POSTAL_RIG)  // Added: iOS: taps choose menu items (the Android port's code)
 bool MouseChooseItem(int x, int y)
 {
+	// Added: iOS: of the items on the tapped row, the one whose column the tap is in
+	// (the Android code took the first on the row, so in two-column menus such as
+	// Keyboard Setup the right-hand column could never be tapped)
+	int best = -1;
 	for (int i=0;i < ms_sNumMenuItems; i++)
 	{
 		int top = ms_asMenuItemPosY[i] - ms_asMenuItemMouseHeight[i] / 2;
@@ -513,16 +520,20 @@ bool MouseChooseItem(int x, int y)
 		TRACE("MouseChooseItem %d  top=%d  bot=%d",i,top,bottom);
 		if ((y >= top) && (y < bottom)) //Check if Y is in a controls area
 		{
-			if (ms_pmenu->ami[i].sEnabled) //Check item is actually enabled
-			{
-				ms_sCurItem = i;
-				(*(ms_pmenu->menucallbacks.fnChoice))(ms_pmenu, -1);
-				// Set focus to this item's gui or to no item, if none.
-				ms_msgbox.SetFocus(ms_pmenu->ami[ms_sCurItem].pgui);
-
-				return true;
-			}
+			const int left = ms_asMenuItemPosX[i] - 24;	// (and the indicator just left of it)
+			if (best < 0
+				|| (left <= x && (ms_asMenuItemPosX[best] - 24 > x || ms_asMenuItemPosX[i] > ms_asMenuItemPosX[best])))
+				best = i;
 		}
+	}
+	if (best >= 0 && ms_pmenu->ami[best].sEnabled) //Check item is actually enabled
+	{
+		ms_sCurItem = best;
+		(*(ms_pmenu->menucallbacks.fnChoice))(ms_pmenu, -1);
+		// Set focus to this item's gui or to no item, if none.
+		ms_msgbox.SetFocus(ms_pmenu->ami[ms_sCurItem].pgui);
+
+		return true;
 	}
 	return false;
 }
@@ -567,6 +578,7 @@ extern int16_t StartMenu(				// Returns 0 on success.
 
 		ms_sCancel	= FALSE;
 
+
 		// Get info on composite buffer.
 		RImage*	pimComposite	= NULL;
 
@@ -587,6 +599,41 @@ extern int16_t StartMenu(				// Returns 0 on success.
 				ms_sCancel	= TRUE;
 				}
 			}
+
+#if defined(MOBILE) || PLATFORM_IOS || defined(POSTAL_RIG)
+		// Added: iOS: a phone has no Escape key, so every menu gets a BACK item that
+		// does what Escape does (picks the cancel item). After fnInit: some menus build
+		// their items there. Where the cancel item is a blank, disabled spacer, it
+		// becomes BACK; where it is the slot just past the last item (the Mixer, the
+		// key/mouse/controller setups, the save-slot list), BACK is added there.
+		{
+		const int16_t sMax = (int16_t)(NUM_ELEMENTS(pmenu->ami) - 1);
+		int16_t sCount = 0;
+		while (sCount < sMax && pmenu->ami[sCount].pszText != NULL)
+			sCount++;
+		int16_t sCancel = pmenu->menuautoitems.sCancelItem;
+		if (sCancel < 0)
+			sCancel += sCount;
+		if (sCancel >= 0 && sCancel < sCount)
+			{
+			if (pmenu->ami[sCancel].pszText[0] == '\0'
+				&& pmenu->ami[sCancel].pmenu == NULL && pmenu->ami[sCancel].pgui == NULL)
+				{
+				pmenu->ami[sCancel].pszText	= g_szMenuBack;
+				pmenu->ami[sCancel].sEnabled	= TRUE;
+				}
+			}
+		else if (sCancel >= sCount && sCount + 1 < sMax)
+			{
+			pmenu->ami[sCount].pszText		= g_szMenuBack;
+			pmenu->ami[sCount].sEnabled	= TRUE;
+			pmenu->ami[sCount].pmenu		= NULL;
+			pmenu->ami[sCount].pgui		= NULL;
+			pmenu->ami[sCount + 1].pszText	= NULL;
+			pmenu->menuautoitems.sCancelItem	= sCount;
+			}
+		}
+#endif
 
 		ASSERT(presmgr != NULL);
 		// Store pointer to desired res mgr.

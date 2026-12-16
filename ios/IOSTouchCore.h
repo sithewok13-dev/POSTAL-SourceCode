@@ -87,7 +87,7 @@ enum {
   BTN_BACK,      /* IOSTOUCH_MENU only: the menus' BACK, where NEXT WPN sits in full-screen play */
   /* MENU's tray, left to right (LEVEL and FOLLOW only while they apply) */
   /* (LEVEL and FOLLOW, at the left end, come and go with the cheat: the rest stay put; the keyboard under MENU) */
-  BTN_TRAY_LEVEL, BTN_TRAY_FOLLOW, BTN_TRAY_CHEAT, BTN_TRAY_SLOW, BTN_TRAY_CAMERA, BTN_TRAY_FPS, BTN_TRAY_KEYS,
+  BTN_TRAY_LEVEL, BTN_TRAY_FOLLOW, BTN_TRAY_CHEAT, BTN_TRAY_SLOW, BTN_TRAY_CAMERA, BTN_TRAY_AIM, BTN_TRAY_FPS, BTN_TRAY_KEYS,
   BTN_COUNT
 };
 #define BTN_TRAY_FIRST BTN_TRAY_LEVEL
@@ -128,6 +128,7 @@ enum { WSTATE_READY = 0, WSTATE_NOAMMO, WSTATE_NOTFOUND };
 typedef struct {
   /* settings */
   int bShowFps, bShowCamera, bShowCheat;
+  int iCrosshairMode;           /* IOSTOUCH_CROSS_* (tray AIM: target -> fixed -> off) */
 
   int iMode;                    /* IOSTOUCH_HIDDEN / _GAMEPLAY / _MENU */
   IOSTouchHud hud;
@@ -221,12 +222,17 @@ void IOSTouchCore_StatusRects(IOSTouchRect *prTop, IOSTouchRect *prRow2);
    IOSTOUCH_MENU only on BACK (the rest go on to SDL as mouse clicks); never when hidden */
 int  IOSTouchCore_TakesTouchAt(double x, double y);
 
+/* Whether the overlay's crosshair shows now (in play, the game says so with a place on the screen,
+   no wheel or level list over it, the crosshair mode not OFF); where (points) */
+int  IOSTouchCore_CrosshairShows(double *pfX, double *pfY);
+int  IOSTouchCore_CrosshairMode(void); /* IOSTOUCH_CROSS_* (the setting) */
+
 /* Buttons */
 int  IOSTouchCore_IsShown(int button);
 int  IOSTouchCore_ButtonAt(double x, double y);
 int  IOSTouchCore_IsLit(int button);  /* a finger on it, or a thumb held on MENU over it */
-int  IOSTouchCore_IsOn(int button);   /* a switch that is on (FPS, CAMERA, CHEAT, SLOW, FOLLOW) */
-const char *IOSTouchCore_Label(int button, char *buf, int size); /* what it says now (SLOW's speed) */
+int  IOSTouchCore_IsOn(int button);   /* a switch that is on (FPS, CAMERA, CHEAT, SLOW, FOLLOW; AIM unless off) */
+const char *IOSTouchCore_Label(int button, char *buf, int size); /* what it says now (SLOW's speed, AIM's mode) */
 
 /* The wheel (open) */
 int    IOSTouchCore_WheelSlices(void);

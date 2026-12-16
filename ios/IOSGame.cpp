@@ -14,8 +14,7 @@
 #include "IOSTouch.h"
 #include "camera.h"
 #include "hood.h"
-#include "menus.h"	// (menuMain; WishPiX menu.h: GetCurrentMenu)
-#include "SDL.h"	// (BACK: an Escape key event)
+#include "SDL.h"	// (SDL_GetTicks)
 #if PLATFORM_IOS
 #include "IOSPhotos.h"
 #endif
@@ -403,6 +402,10 @@ bool IOSGame_CameraTarget(CRealm* prealm, double* pdX, double* pdY, double* pdZ)
 ////////////////////////////////////////////////////////////////////////////////
 enum { PHOTO_NONE = 0, PHOTO_ONE };
 static int		s_iPhoto		= PHOTO_NONE;	// a grab wanted on the next frame shown
+static bool		s_bCrossNow = false, s_bCanExecNow = false, s_bAliveNow = false;	// PlayFrame's findings, for Present
+static int16_t		s_sCrossSceneX = 0, s_sCrossSceneY = 0;	// the aim point in the scene
+static bool		s_bCrossOnTarget = false;	// Target mode: something a bullet would hit...
+static int16_t		s_sTargetSceneX = 0, s_sTargetSceneY = 0;	// ...here
 static CCamera*	s_pcamera		= NULL;		// the play camera, valid while s_prealm is
 
 // Saves pixels (0xAARRGGBB, top row first) as a photo of one kind
@@ -456,6 +459,16 @@ void IOSGame_FrameShown(const uint32_t* pul, int w, int h)
 	s_iPhoto = PHOTO_NONE;
 	}
 
+void IOSGame_LevelGone(void)
+	{
+	// Frames shown from now on (the load, the next level's intro) are out of play
+	s_prealm = NULL;
+	s_pdude = NULL;
+	s_pcamera = NULL;
+	s_pdudeInvincibleSet = NULL;
+	s_bCrossNow = s_bCanExecNow = s_bAliveNow = false;
+	}
+
 void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive)
 	{
 	// Demos (the attract mode, the ending) play recorded input: leave them alone
@@ -485,6 +498,25 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 	if (pdude && s_bCheat)
 		ApplyCheat(pdude);
 	SendIcons(prealm);
+	// The crosshair (the game's aim point, from the scene to the screen: the film is the
+	// whole screen in full-screen play) and EXECUTE (not with the follow cam on, which
+	// holds the dude's buttons), for Present
+	s_bCrossNow = s_bCanExecNow = false;
+	s_bAliveNow = pdude && !pdude->IsDead();
+	if (s_bAliveNow && !s_bFollow)
+		{
+		s_bCanExecNow = pdude->IOS_CanExecute();
+		// (in the scene: Present turns it into a screen spot with the camera as it
+		// was for the frame drawn -- it scrolls after this, before the frame is drawn)
+		const int iCross = IOSTouch_CrosshairMode();
+		if (iCross != IOSTOUCH_CROSS_OFF)
+			{
+			pdude->IOS_AimPoint(false, &s_sCrossSceneX, &s_sCrossSceneY);	// (the fixed spot: the fallback)
+			s_bCrossOnTarget = iCross == IOSTOUCH_CROSS_TARGET
+				&& pdude->IOS_AimPoint(true, &s_sTargetSceneX, &s_sTargetSceneY);
+			s_bCrossNow = true;
+			}
+		}
 	SendWeapons(pdude);
 #ifdef POSTAL_RIG
 	// Test rig only: the dude's state, for scripted checks
@@ -564,11 +596,8 @@ void IOSGame_Present(void* pSDLWindow)
 		s_prealm = NULL;
 		s_pdude = NULL;
 		}
-	// Out of play, one of the game's menus (not the title menu, where Escape would
-	// only offer to quit): the BACK button, as Escape
-	Menu* pmenu = bPlaying ? NULL : GetCurrentMenu();
-	bool bMenu = pmenu != NULL && pmenu != &menuMain;
-	int iMode = bPlaying ? IOSTOUCH_GAMEPLAY : (bMenu ? IOSTOUCH_MENU : IOSTOUCH_HIDDEN);
+	// (Out of play the game's menus go back with their own BACK item: WishPiX/Menu/menu.cpp)
+	int iMode = bPlaying ? IOSTOUCH_GAMEPLAY : IOSTOUCH_HIDDEN;
 
 	if (!s_bLevelsSent && bPlaying)
 		{
@@ -588,35 +617,44 @@ void IOSGame_Present(void* pSDLWindow)
 	hud.bFollowing = s_bFollow;
 	hud.iSlowMo = s_iSlow;
 	hud.uLevel = s_uLevel;
-	// EXECUTE's button: while a press would execute someone (not with the follow cam on,
-	// which holds the dude's buttons); kept up 0.25 s after, so a victim at the edge of
-	// reach doesn't make it flicker
+	// The crosshair and EXECUTE, as PlayFrame found them (only it may touch the dude:
+	// a frame shown just after a level is torn down still has the old one)
+	if (bPlaying && s_bCrossNow && s_pcamera && s_pcamera->m_pimFilm
+		&& s_pcamera->m_pimFilm->m_sWidth > 0 && s_pcamera->m_pimFilm->m_sHeight > 0)
+		{
+		// (the camera is the play info's and lives until IOSGame_LevelGone; the film is
+		// the whole screen in full-screen play). The target if it's on the screen, else
+		// the fixed spot.
+		const float fW = (float)s_pcamera->m_pimFilm->m_sWidth, fH = (float)s_pcamera->m_pimFilm->m_sHeight;
+		for (int iTry = s_bCrossOnTarget ? 0 : 1; iTry < 2 && !hud.bCrosshair; iTry++)
+			{
+			const int16_t sX = iTry == 0 ? s_sTargetSceneX : s_sCrossSceneX;
+			const int16_t sY = iTry == 0 ? s_sTargetSceneY : s_sCrossSceneY;
+			const float fX = (float)(sX - s_pcamera->m_sScene2FilmX) / fW;
+			const float fY = (float)(sY - s_pcamera->m_sScene2FilmY) / fH;
+			if (fX >= 0.0f && fX <= 1.0f && fY >= 0.0f && fY <= 1.0f)
+				{
+				hud.bCrosshair = 1;
+				hud.fCrossX = fX;
+				hud.fCrossY = fY;
+				hud.bCrossOnTarget = iTry == 0 ? 1 : 0;
+				}
+			}
+		hud.bFiring = (s_in.ulButtons & IOSTOUCH_FIRE) ? 1 : 0;
+		}
+	// EXECUTE's button: while a press would execute someone; kept up 0.25 s after,
+	// so a victim at the edge of reach doesn't make it flicker
 	static uint32_t s_ulExecUntil = 0;
 	const uint32_t ulNow = SDL_GetTicks();
-	if (bPlaying && !s_bFollow && s_pdude && s_pdude->IOS_CanExecute())
+	if (bPlaying && s_bCanExecNow)
 		s_ulExecUntil = ulNow + 250;
-	else if (!bPlaying || s_bFollow || !s_pdude || s_pdude->IsDead())
+	else if (!bPlaying || !s_bAliveNow)
 		s_ulExecUntil = 0;
 	hud.bCanExecute = (int32_t)(s_ulExecUntil - ulNow) > 0 ? 1 : 0;
 
 	static unsigned s_uDrawn = 0;
 	unsigned req = IOSTouch_Update(pSDLWindow, iMode, &hud, ++s_uDrawn);
 	IOSTouch_ReadInput(&s_in);
-	if (bMenu && (req & IOSTOUCH_REQ_BACK))
-		{
-		// An Escape key press, into SDL's queue: the game takes it in order with the
-		// taps, and as on PC (a controls screen waiting for a key ends its wait on it)
-		SDL_Event ev;
-		memset(&ev, 0, sizeof(ev));
-		ev.type = SDL_KEYDOWN;
-		ev.key.state = SDL_PRESSED;
-		ev.key.keysym.sym = SDLK_ESCAPE;
-		ev.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
-		SDL_PushEvent(&ev);
-		ev.type = SDL_KEYUP;
-		ev.key.state = SDL_RELEASED;
-		SDL_PushEvent(&ev);
-		}
 	if (!bPlaying)
 		{
 		// Out of play (menus, cutscenes, loading) the buttons can't ask for
