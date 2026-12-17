@@ -4163,6 +4163,24 @@ extern void SeedRand(
 	m_lRandom = lSeed;
 	}
 
+#ifdef POSTAL_RIG
+// Added: test rig only: the game's random state, for the network-game sync log
+extern int32_t RigRandState(void) { return m_lRandom; }
+extern FILE* RigRandLog(void)
+	{
+	static FILE* s_f = NULL;
+	static bool s_bTried = false;
+	if (!s_bTried)
+		{
+		s_bTried = true;
+		const char* psz = getenv("POSTAL_RIG_RANDLOG");
+		if (psz && *psz)
+			s_f = fopen(psz, "w");
+		}
+	return s_f;
+	}
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////
 //
@@ -4229,6 +4247,12 @@ extern void SeedRand(
 #else
 	extern int32_t GetRandom(void)
 		{
+#ifdef POSTAL_RIG
+		// Added: test rig only: each caller, for finding where two network copies part
+		extern FILE* RigRandLog(void);
+		if (FILE* f = RigRandLog())
+			fprintf(f, "%lx\n", (unsigned long)((char*)__builtin_return_address(0) - (char*)&SeedRand));
+#endif
 		// Get next random number
 		return (((m_lRandom = m_lRandom * 214013L + 2531011L) >> 16) & 0x7fff);
 		}

@@ -1705,6 +1705,8 @@ SampleMaster::SoundInstance CPerson::PlaySoundWrithing(
 {
 	m_siPlaying = 0;
 	SampleMasterID*	psmid	= &g_smidNil;
+	if (plDuration)
+		*plDuration = 0;	// Added: (no sound this time: no length; network games need the same on every copy)
 
 //#ifdef MOBILE //Reduce annoying comments when dying
 	if ((demoCompat) || (++m_usCommentCounter % 5 == 0) )
@@ -1755,7 +1757,8 @@ SampleMaster::SoundInstance CPerson::PlaySoundShot(void)
 	int32_t	lSampleDuration	= 0;	// Safety.
 	static int_fast8_t chModGrunts = 0;
 
-	if ((++chModGrunts > (16 - g_GameSettings.m_sPainFrequency)) && (lThisTime > m_lSampleTimeIsPlaying))
+	if ((++chModGrunts > (16 - (m_pRealm->m_flags.bMultiplayer ? 8 : g_GameSettings.m_sPainFrequency)))	// Added: (a network game: the default on every copy)
+		 && (lThisTime > m_lSampleTimeIsPlaying))
 	{
 		if (m_state == State_Writhing)
 		{
