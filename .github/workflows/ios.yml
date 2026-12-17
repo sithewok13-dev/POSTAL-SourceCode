@@ -212,6 +212,7 @@ jobs:
           Build ${{ github.run_number }} · ${{ needs.build.outputs.build_date }}
           Development builds, rebuilt after every push to the `ios` branch (run ${{ github.run_number }}, commit ${{ github.sha }}). They may not have been tried yet. For the latest release and how to install it, see ${{ github.server_url }}/${{ github.repository }}/releases/latest
           Sideload postal-ios.ipa, then copy the res folder of your own POSTAL: Classic and Uncut (GOG) into Files > On My iPhone > POSTAL.
+          Multiplayer (same Wi-Fi: START > MULTIPLAYER > HOST GAME or JOIN GAME) is new and hasn't been tried on iPhones yet. Please open an issue and say how it went.
         files: out/*.ipa
 
     # Release runs: only the games in RELEASE_IPAS, the title and whether it's
