@@ -35,8 +35,9 @@ The first numbered release. Everything is new:
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
 - **Jump to any level:** with the cheat on, LEVEL lists all 22 levels.
 - **NEXT LEVEL:** once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
-- **A crosshair** shows where your shots will go: it locks onto whoever you'd hit, or stays ahead of you, in four sizes down to a small dot.
+- **A crosshair** shows where your shots will go: it locks onto whoever you'd hit, or stays ahead of you, in four sizes down to a small dot. It starts as a small dot that locks on.
 - **Camera button:** one tap saves a screenshot to your Photos.
+- **Multiplayer over Wi-Fi:** co-op and deathmatch, as the game offers them, with friends on the same Wi-Fi. New and untested on iPhone; see below.
 - **Tap the game's menus**, with a BACK button, and type the game's own cheat codes on the iPhone keyboard.
 - **Install and update from SideStore or AltStore** with the app's own source.
 
@@ -73,9 +74,11 @@ health armor      weapon ammo
 - **LEVEL** (only while the cheat is on) opens a list of all 22 levels; tap one to go there. The game holds still while the list is open.
 - **CHEAT** shows the grenade button in the top row and switches the cheat on (you'll hear a laugh). Tap the grenade to switch the cheat on or off. CHEAT in the tray again hides the grenade and switches the cheat off.
 - The **camera** icon shows or hides the camera button.
-- **AIM** opens a small panel under the tray for the crosshair. **MODE**: TARGET (it jumps onto whoever your shots would hit, and its ring tightens), FIXED (always a set distance ahead of the Postal Dude) or OFF. **SIZE**: LARGE, MEDIUM, SMALL or DOT (a small white dot with a dark edge, so it shows on snow). Tap a choice and it changes at once. Tap MODE or SIZE to put that row back to its default. Hold AIM for half a second to put everything back (TARGET, LARGE). AIM shows the mode you're on; it's lit while the panel is open. Tap anywhere else to close the panel and the tray.
+- **AIM** opens a small panel under the tray for the crosshair. **MODE**: TARGET (it jumps onto whoever your shots would hit, and its ring tightens), FIXED (always a set distance ahead of the Postal Dude) or OFF. **SIZE**: LARGE, MEDIUM, SMALL or DOT (a small white dot with a dark edge, so it shows on snow; the default). Tap a choice and it changes at once. Tap MODE or SIZE to put that row back to its default. Hold AIM for half a second to put everything back (TARGET, DOT, the defaults). AIM shows the mode you're on; it's lit while the panel is open. Tap anywhere else to close the panel and the tray.
 - **FPS** shows or hides a frame rate readout.
 - The **keyboard** icon opens the iPhone keyboard, so you can type the game's own cheat codes.
+
+**Multiplayer.** Everyone needs the app and the game files, on the same Wi-Fi. From the main menu choose **START**, then **MULTIPLAYER**: **OPTIONS** sets your name (tap NAME and the keyboard comes up) and coat color. One player picks **HOST GAME**, chooses co-op or deathmatch and the level, and waits; the others pick **JOIN GAME**, then **BROWSE** to find the game on the Wi-Fi and tap it, or **CONNECT TO** and type the host's address. The host taps **START** when everyone's in. The first time, iOS asks to let POSTAL find devices on your local network: say yes, or it can't find anyone. In a network game the game never holds still, so the weapon wheel, camera and AIM panel don't pause it; there's no saving, no cheat and no LEVEL list, and only the host gets NEXT LEVEL (as on PC). MENU still opens the game's menu, where you can leave the game.
 
 **The cheat.** While it's on, you can't die, you have every weapon with full ammo (kept full) and armor, and you get the Deathwad, a secret weapon that only cheats give. Switching it off keeps the weapons you have, but the Deathwad goes. The cheat starts off each time you open the app.
 
@@ -93,7 +96,7 @@ health armor      weapon ammo
 
 **Sorry about the bugs.** This is an unofficial beta, made by a fan. Expect bugs, and back up your saves.
 
-- **Multiplayer is switched off in the app.** In the source code Running With Scissors released, network play only worked on Windows. The app has a first fix (two copies played co-op over a network on a Linux computer), but it has never been tried on an iPhone, so the multiplayer menus are hidden until it has. Sorry; it's being worked on.
+- **Multiplayer hasn't been tried on an iPhone yet.** Two copies played co-op and deathmatch together on a computer, finding each other the way they will on Wi-Fi, but never two iPhones. If you try it, please open an issue and tell us how it went, good or bad: https://github.com/sithewok13-dev/POSTAL-SourceCode/issues
 - **Testing:** the touch controls and every feature above were tested with the app's game code running on a computer, with real game data and a stand-in for the iPhone's screen. The app has had little testing on a real iPhone so far, and none on an iPad.
 - **Game controllers and keyboards:** the game has its own controller support, but it hasn't been tried on iPhone.
 - **Saves** restart the level you saved on (that's how POSTAL saves work).

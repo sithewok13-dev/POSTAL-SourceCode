@@ -31,7 +31,8 @@ AltStore here means AltStore Classic; AltStore PAL can't install it. The newest 
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
 - **Jump to any level.** With the cheat on, LEVEL lists all 22 levels of POSTAL: Classic and Uncut, Special Delivery and Super Postal included.
 - **NEXT LEVEL.** Once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
-- **A crosshair** where your shots will go. It locks onto whoever you'd hit or stays ahead of you, in four sizes down to a small dot (AIM in the tray).
+- **A crosshair** where your shots will go. It locks onto whoever you'd hit or stays ahead of you, in four sizes down to a small dot (AIM in the tray). It starts as a small dot that locks on.
+- **Multiplayer over Wi-Fi.** Co-op and deathmatch with friends on the same Wi-Fi: START, MULTIPLAYER, then HOST GAME, or JOIN GAME and BROWSE. Untested on iPhone so far.
 - **Camera button.** One tap saves a screenshot to your Photos, without the buttons.
 - **Tap the menus**, with a BACK button, and type the game's own cheat codes on the iPhone keyboard.
 
@@ -52,7 +53,7 @@ All of this is behind the MENU button: tap it for the game's menu, hold it for t
 
 This is an unofficial beta, made by a fan, and it has had little testing on real iPhones so far (none on iPad). Expect bugs, and back up your saves (they're in Files > On My iPhone > POSTAL > savegame).
 
-**Multiplayer is switched off in the app.** In the released source code, network play only worked on Windows. The app has a first fix (two copies played co-op over a network on a Linux computer), but it has never been tried on an iPhone, so its menus are hidden until it has. Sorry; it's being worked on.
+**Multiplayer is new and hasn't been tried on an iPhone yet.** Two copies played co-op and deathmatch together on a computer, but never two iPhones. If you try it with friends on the same Wi-Fi, please [open an issue](https://github.com/sithewok13-dev/POSTAL-SourceCode/issues) and tell us how it went.
 
 Found a bug? Please [report it here](https://github.com/sithewok13-dev/POSTAL-SourceCode/issues), not to Running With Scissors.
 
