@@ -68,10 +68,10 @@ health armor      weapon ammo
 
 **Saving.** Tap **SAVE** for the game's save screen, or hold it for 0.3 seconds (a ring fills) for a **quick save**. Tap **LOAD** for the load screen, or hold it for a **quick load**. Slide off before the ring fills to cancel. A POSTAL save keeps the level you're on with your health, weapons and ammo; loading one starts that level again from its beginning, as on PC.
 
-**MENU.** Tap it for the game's own menu. Hold it for 0.45 seconds to open the **tray**, a row of extra buttons under it:
+**MENU.** Tap it for the game's own menu. Hold it for 0.45 seconds to open the **tray**, a row of extra buttons under it, from left to right:
 
-- **CHEAT** shows the grenade button in the top row and switches the cheat on (you'll hear a laugh). Tap the grenade to switch the cheat on or off. CHEAT in the tray again hides the grenade and switches the cheat off.
 - **LEVEL** (only while the cheat is on) opens a list of all 22 levels; tap one to go there. The game holds still while the list is open.
+- **CHEAT** shows the grenade button in the top row and switches the cheat on (you'll hear a laugh). Tap the grenade to switch the cheat on or off. CHEAT in the tray again hides the grenade and switches the cheat off.
 - The **camera** icon shows or hides the camera button.
 - **AIM** opens a small panel under the tray for the crosshair. **MODE**: TARGET (it jumps onto whoever your shots would hit, and its ring tightens), FIXED (always a set distance ahead of the Postal Dude) or OFF. **SIZE**: LARGE, MEDIUM, SMALL or DOT (a small white dot with a dark edge, so it shows on snow). Tap a choice and it changes at once. Tap MODE or SIZE to put that row back to its default. Hold AIM for half a second to put everything back (TARGET, LARGE). AIM shows the mode you're on; it's lit while the panel is open. Tap anywhere else to close the panel and the tray.
 - **FPS** shows or hides a frame rate readout.
@@ -93,7 +93,7 @@ health armor      weapon ammo
 
 **Sorry about the bugs.** This is an unofficial beta, made by a fan. Expect bugs, and back up your saves.
 
-- **Multiplayer isn't in the app yet.** In the released source code, network play only works on Windows. A first fix has run on a Linux computer (two copies playing co-op over the network), but it isn't in this app and hasn't been tried between phones. Sorry; it's being worked on.
+- **Multiplayer is switched off in the app.** In the source code Running With Scissors released, network play only worked on Windows. The app has a first fix (two copies played co-op over a network on a Linux computer), but it has never been tried on an iPhone, so the multiplayer menus are hidden until it has. Sorry; it's being worked on.
 - **Testing:** the touch controls and every feature above were tested with the app's game code running on a computer, with real game data and a stand-in for the iPhone's screen. The app has had little testing on a real iPhone so far, and none on an iPad.
 - **Game controllers and keyboards:** the game has its own controller support, but it hasn't been tried on iPhone.
 - **Saves** restart the level you saved on (that's how POSTAL saves work).
@@ -104,11 +104,11 @@ health armor      weapon ammo
 
 - An iPhone (or iPad) with **iOS 15 or newer**. iPads have never been tried.
 - Your own copy of **POSTAL: Classic and Uncut** (GOG, or Steam untried). The app needs its `res` folder, with `res/shell/shell.sak` inside. It isn't POSTAL Redux, which is a different game.
-- A way to sideload: **SideStore** or **AltStore Classic** (both work with a free Apple ID: apps need re-signing every 7 days, and you can have 3 sideloaded apps at once), or **Feather**, **Sideloadly** or a paid signing service.
+- A way to sideload an `.ipa`: **SideStore** (https://sidestore.io) or **AltStore Classic** (https://altstore.io), which both work with a free Apple ID (apps stay signed for 7 days and SideStore or AltStore can refresh them for you; only 3 sideloaded apps can be active at once), or **Feather**, **Sideloadly** (https://sideloadly.io) or a paid signing service. AltStore PAL can't install it.
 
 ### Install
 
-1. **Get the app.** In SideStore or AltStore, add the source `https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/ios/altstore-source.json` and install POSTAL from it. Or download `postal-ios.ipa` from the bottom of this page and sign it with your tool.
+1. **Get the app.** Easiest: in SideStore, AltStore or Feather, add the source https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/ios/altstore-source.json (*Sources*, then **+**) and install POSTAL from it; updates come the same way. Or download `postal-ios.ipa` (under *Assets* at the bottom of this page) and sign it with your sideloading tool or signing service.
 2. **Open POSTAL once.** It says "POSTAL: game files not found" and tells you where they go. That's expected: it has just made its folder.
 3. **Find your game files.** On your PC, open the folder POSTAL: Classic and Uncut is installed in (with GOG Galaxy or Steam: *Manage*, then *Show folder* or *Browse local files*). Inside is a folder called `res`.
 4. **Copy the `res` folder** to your iPhone, into **Files > On My iPhone > POSTAL** (for example with iCloud Drive, AirDrop, a USB stick, or Finder or iTunes file sharing). You should end up with `POSTAL/res/shell/shell.sak`. Copy the whole folder, not what's inside it.
@@ -116,7 +116,7 @@ health armor      weapon ammo
 6. **Updating** keeps your files and saves, as long as you update with the same tool and Apple ID you installed with.
 7. **Saves** are in Files > On My iPhone > POSTAL > `savegame`. Copy that folder somewhere safe before you delete or reinstall the app: deleting the app deletes its folder.
 
-Found a bug? Please report it here, not to Running With Scissors, and say you're on **ios-v0.1** (the app shows its version, v0.1 and a build number, under the MENU tray): https://github.com/sithewok13-dev/POSTAL-SourceCode/issues
+Found a bug? Please report it here, not to Running With Scissors, and say you're on **ios-v0.1** (the app shows its version under the open MENU tray: v0.1 and the build number, for example v0.1.52): https://github.com/sithewok13-dev/POSTAL-SourceCode/issues
 
 ---
 
@@ -128,6 +128,6 @@ Found a bug? Please report it here, not to Running With Scissors, and say you're
 - **Mystyle-48** brought the newest open-source changes into the source repository, and **OtterCodes101** fixed the credits: https://github.com/RWS-Studios/POSTAL-SourceCode
 - **SDL** runs the game's window, sound and input: https://www.libsdl.org
 
-**Licences:** the POSTAL source code is under the GNU General Public License v2: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/LICENSE. SDL is under the zlib licence: https://www.libsdl.org/license.php. The game's data (everything in `res`) belongs to Running With Scissors and isn't part of this app.
+**Licences:** the POSTAL source code is under the GNU General Public License v2: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/LICENSE. The source code, iOS changes included, is the `ios` branch: https://github.com/sithewok13-dev/POSTAL-SourceCode/tree/ios (this release is the tag `ios-v0.1`: https://github.com/sithewok13-dev/POSTAL-SourceCode/tree/ios-v0.1). SDL2 is under the zlib licence: https://github.com/libsdl-org/SDL/blob/release-2.30.8/LICENSE.txt. The game's data (everything in `res`) belongs to Running With Scissors and isn't part of this app.
 
 Not affiliated with or endorsed by Running With Scissors.

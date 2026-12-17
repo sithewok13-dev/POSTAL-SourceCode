@@ -11,7 +11,7 @@ Play **POSTAL** (1997), the isometric shooter from Running With Scissors, on iPh
 You need an iPhone or iPad with iOS 15 or newer. The app isn't on the App Store, so you install it yourself ("sideloading"). Pick one way:
 
 - **SideStore or AltStore (easiest).** On your iPhone, tap **[Add to SideStore](https://sithewok13-dev.github.io/postal/#add-sidestore)** or **[Add to AltStore](https://sithewok13-dev.github.io/postal/#add-altstore)**, then install POSTAL from there. Updates come the same way.
-- **Feather, Sideloadly or another signing tool.** Download `postal-ios.ipa` from the [latest release](https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/latest) and sign it with your tool.
+- **Feather, Sideloadly or a signing service.** Download `postal-ios.ipa` from the [latest release](https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/latest) and sign it with your tool.
 - **The source by hand.** In SideStore, AltStore or Feather, go to *Sources*, tap **+**, and paste this address:
 
   ```
@@ -52,7 +52,7 @@ All of this is behind the MENU button: tap it for the game's menu, hold it for t
 
 This is an unofficial beta, made by a fan, and it has had little testing on real iPhones so far (none on iPad). Expect bugs, and back up your saves (they're in Files > On My iPhone > POSTAL > savegame).
 
-**Multiplayer isn't in the app yet.** In the released source code, network play only works on Windows. A first fix has run on a Linux computer (two copies playing co-op over the network), but it isn't in the iPhone app, and it hasn't been tried between phones. Sorry; it's being worked on.
+**Multiplayer is switched off in the app.** In the released source code, network play only worked on Windows. The app has a first fix (two copies played co-op over a network on a Linux computer), but it has never been tried on an iPhone, so its menus are hidden until it has. Sorry; it's being worked on.
 
 Found a bug? Please [report it here](https://github.com/sithewok13-dev/POSTAL-SourceCode/issues), not to Running With Scissors.
 

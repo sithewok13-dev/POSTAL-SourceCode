@@ -40,29 +40,27 @@
       ],
       "versions": [
         {
-          "version": "0.1.35",
-          "buildVersion": "35",
+          "version": "0.1.50",
+          "buildVersion": "50",
           "marketingVersion": "ios-latest",
-          "date": "2026-11-03T23:22:30Z",
-          "localizedDescription": "The newest test build (run 35), before the first numbered release. It may not have been tried yet.\n\nTest builds: https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/tag/ios-latest",
+          "date": "2026-12-16T20:15:11Z",
+          "localizedDescription": "The newest test build, before the first numbered release. It's rebuilt after every push, so it may not have been tried yet.\n\nTest builds: https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/tag/ios-latest",
           "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
-          "size": 1182633,
-          "sha256": "aa7e0a8fb61145dd954e354ac30ae7effbb6b639f9033fae109593b25e549c64",
+          "size": 1192981,
           "minOSVersion": "15.0"
         }
       ],
       "appPermissions": {
         "entitlements": [],
         "privacy": {
-          "NSMotionUsageDescription": "Turning the device aims, while tilt aiming is on (hold MENU to set it).",
           "NSPhotoLibraryAddUsageDescription": "CAMERA saves your photos of the game to your photo library."
         }
       },
-      "version": "0.1.35",
-      "versionDate": "2026-11-03T23:22:30Z",
-      "versionDescription": "The newest test build (run 35), before the first numbered release. It may not have been tried yet.\n\nTest builds: https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/tag/ios-latest",
+      "version": "0.1.50",
+      "versionDate": "2026-12-16T20:15:11Z",
+      "versionDescription": "The newest test build, before the first numbered release. It's rebuilt after every push, so it may not have been tried yet.\n\nTest builds: https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/tag/ios-latest",
       "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
-      "size": 1182633
+      "size": 1192981
     }
   ],
   "news": []
