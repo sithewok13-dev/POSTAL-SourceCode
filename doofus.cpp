@@ -1815,7 +1815,7 @@ void CDoofus::Logic_Writhing(void)
 			if (lThisTime >= m_lTimer)
 			{
 				// Launch a sample and get the duration of the sample.
-				int32_t	lSampleDuration;
+				int32_t	lSampleDuration = 0;	// Added: (left unset when no sound plays, network games drifted apart)
 				PlaySoundWrithing(&lSampleDuration);
 
 				m_lTimer	= lThisTime	+ lSampleDuration + MS_BETWEEN_SAMPLES;

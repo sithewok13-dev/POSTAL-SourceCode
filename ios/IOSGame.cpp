@@ -479,6 +479,36 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 			remove(szGoal);
 			}
 	}
+	// Test rig only: a network game's sync log, each game second: the random state and a sum
+	// of every thing's place per kind, to find where two copies part
+	if (bNetGame)
+		{
+		extern int32_t RigRandState(void);
+		static int32_t s_lSyncSec = -1;
+		if (lTime / 1000 != s_lSyncSec)
+			{
+			s_lSyncSec = lTime / 1000;
+			char sz[4096];
+			int n = snprintf(sz, sizeof(sz), "RIG SYNC t=%ld rand=%ld", (long)lTime, (long)RigRandState());
+			for (int c = 0; c < CThing::TotalIDs && n < (int)sizeof(sz) - 64; c++)
+				{
+				double dSum = 0;
+				int ct = 0;
+				for (CListNode<CThing>* pln = prealm->m_aclassHeads[c].m_pnNext;
+					pln != &(prealm->m_aclassTails[c]); pln = pln->m_pnNext)
+					{
+					dSum += pln->m_powner->GetX() * 3.0 + pln->m_powner->GetZ();
+					ct++;
+					}
+				if (ct)
+					n += snprintf(sz + n, sizeof(sz) - n, " %d:%d/%.0f", c, ct, dSum);
+				}
+			fprintf(stderr, "%s\n", sz);
+			extern FILE* RigRandLog(void);
+			if (FILE* fr = RigRandLog())
+				fprintf(fr, "%s\n", sz);
+			}
+		}
 	// Test rig only: the dude's state, for scripted checks
 	if (pdude)
 		{

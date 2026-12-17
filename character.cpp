@@ -906,7 +906,7 @@ void CCharacter::MakeBloody(
 								// damage direction for the chunks).
 	{
 #ifdef KID_FRIENDLY_OPTION
-	if (g_GameSettings.m_sKidMode == FALSE)
+	if (g_GameSettings.m_sKidMode == FALSE || m_pRealm->m_flags.bMultiplayer)	// Added: (a network game: the same on every copy)
 	{
 #endif
 	double	dHitY	= m_dY + GetRandSway(BLOOD_SPLAT_SWAY, m_pRealm->m_phood->m_dScale3d);
@@ -987,7 +987,7 @@ void CCharacter::MakeBloody(
 void CCharacter::MakeBloodPool(void)
 	{
 #ifdef KID_FRIENDLY_OPTION
-	if (g_GameSettings.m_sKidMode == FALSE)
+	if (g_GameSettings.m_sKidMode == FALSE || m_pRealm->m_flags.bMultiplayer)	// Added: (a network game: the same on every copy)
 	{
 #endif
 	CAnimThing*	pat	= new CAnimThing(m_pRealm);
@@ -1029,7 +1029,7 @@ void CCharacter::BloodToBackground(
 	int16_t	sAnimY2d)			// Position of animation in 2d.
 	{
 #ifdef KID_FRIENDLY_OPTION
-	if (g_GameSettings.m_sKidMode == FALSE)
+	if (g_GameSettings.m_sKidMode == FALSE || m_pRealm->m_flags.bMultiplayer)	// Added: (a network game: the same on every copy)
 	{
 #endif
 	// Draw last frame of pool directly into background.
