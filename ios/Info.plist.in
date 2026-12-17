@@ -76,5 +76,10 @@
 	     the app when it asks. -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>CAMERA saves your photos of the game to your photo library.</string>
+	<!-- Network games on the same Wi-Fi: finding a game asks every address
+	     there, and joining connects to the host's. iOS asks the player
+	     first and shows this. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>POSTAL looks for network games on your Wi-Fi and connects to the one you join, or lets others join yours.</string>
 </dict>
 </plist>

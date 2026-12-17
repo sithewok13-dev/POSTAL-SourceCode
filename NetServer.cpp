@@ -38,6 +38,9 @@
 
 #include "RSPiX.h"
 #include "netserver.h"
+#if PLATFORM_IOS
+#include "IOSNet.h"  // Added: iOS
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -80,6 +83,11 @@ int16_t CNetServer::Startup(								// Returns 0 if successfull, non-zero otherw
 		sResult = m_socketListen.Listen();
 		if (sResult == 0)
 			{
+
+#if PLATFORM_IOS
+			// Added: iOS: ask for Local Network access now, before anyone joins
+			IOSNet_AskLocalNetwork();
+#endif
 
 			// Setup antenna socket, on which we receive broadcasts from potential
 			// clients browsing for a host.

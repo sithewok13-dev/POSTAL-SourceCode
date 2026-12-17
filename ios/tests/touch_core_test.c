@@ -1304,8 +1304,8 @@ static void TestAimPanel(void)
   CHECK(IOSTouchCore_AimChips(AIMROW_MODE) == 3 && IOSTouchCore_AimChips(AIMROW_SIZE) == 4);
   CHECK(strcmp(IOSTouchCore_AimChipLabel(AIMROW_MODE, 0), "TARGET") == 0 && strcmp(IOSTouchCore_AimChipLabel(AIMROW_MODE, 2), "OFF") == 0
         && strcmp(IOSTouchCore_AimChipLabel(AIMROW_SIZE, 1), "MEDIUM") == 0 && strcmp(IOSTouchCore_AimChipLabel(AIMROW_SIZE, 3), "DOT") == 0);
-  CHECK(IOSTouchCore_AimChipChosen(AIMROW_MODE, IOSTOUCH_CROSS_TARGET) && IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_LARGE)
-        && !IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_DOT));
+  CHECK(IOSTouchCore_AimChipChosen(AIMROW_MODE, IOSTOUCH_CROSS_TARGET) && IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_DOT)
+        && !IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_LARGE));
   printf("  panel at %.0f,%.0f - %.0f,%.0f (tray %.0f..%.0f, bottom %.0f)\n", K->rAimPanel.x0, K->rAimPanel.y0, K->rAimPanel.x1,
          K->rAimPanel.y1, K->arTrayBack[0].x0, K->arTrayBack[0].x1, K->arTrayBack[0].y1);
   /* chips: at once, a selection tick each, the panel stays */
@@ -1313,8 +1313,8 @@ static void TestAimPanel(void)
   TapChip(AIMROW_MODE, IOSTOUCH_CROSS_FIXED);
   CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_FIXED && K->ctPanelTicks == ctTicks + 1 && K->bAimPanelOpen && K->bTrayOpen);
   CHECK(strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nFIXED") == 0 && Frame(0.016) == 0);
-  TapChip(AIMROW_SIZE, IOSTOUCH_CROSS_DOT);
-  CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_DOT && IOSTouchCore_CrosshairSize() == IOSTOUCH_CROSS_DOT && K->ctPanelTicks == ctTicks + 2);
+  TapChip(AIMROW_SIZE, IOSTOUCH_CROSS_MEDIUM);
+  CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_MEDIUM && IOSTouchCore_CrosshairSize() == IOSTOUCH_CROSS_MEDIUM && K->ctPanelTicks == ctTicks + 2);
   /* the stick and aim never see the panel's touches */
   CHECK(!K->bStickActive && !K->bAimStick);
   /* a press slid from one chip to another does nothing */
@@ -1323,17 +1323,17 @@ static void TestAimPanel(void)
     Down(2, (a.x0 + a.x1) * 0.5, (a.y0 + a.y1) * 0.5);
     Move(2, (b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5);
     Up(2, (b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5);
-    CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_DOT && K->bAimPanelOpen);
+    CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_MEDIUM && K->bAimPanelOpen);
   }
   /* the panel's padding takes the touch and does nothing */
   TapAt(K->rAimPanel.x1 - 3, K->rAimPanel.y0 + 2);
-  CHECK(K->bAimPanelOpen && K->bTrayOpen && K->iCrosshairSize == IOSTOUCH_CROSS_DOT);
+  CHECK(K->bAimPanelOpen && K->bTrayOpen && K->iCrosshairSize == IOSTOUCH_CROSS_MEDIUM);
   /* OFF hides SIZE: the panel closes up to one row (the size is kept) */
   const double ySize = (IOSTouchCore_AimChipRect(AIMROW_SIZE, 0).y0 + IOSTouchCore_AimChipRect(AIMROW_SIZE, 0).y1) * 0.5;
   TapChip(AIMROW_MODE, IOSTOUCH_CROSS_OFF);
   CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_OFF && !IOSTouchCore_AimRowShown(AIMROW_SIZE) && !IOSTouchCore_IsOn(BTN_TRAY_AIM));
   CHECK(PanelLooksRight(956, 440, 62, 62, 21) && !IOSTouchCore_AimChipRect(AIMROW_SIZE, 0).bValid && !IOSTouchCore_AimRowNameRect(AIMROW_SIZE).bValid);
-  CHECK(strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nOFF") == 0 && K->iCrosshairSize == IOSTOUCH_CROSS_DOT);
+  CHECK(strcmp(IOSTouchCore_Label(BTN_TRAY_AIM, ab, sizeof(ab)), "AIM\nOFF") == 0 && K->iCrosshairSize == IOSTOUCH_CROSS_MEDIUM);
   {
     int row = -1, chip = -1;
     CHECK(!IOSTouchCore_AimTargetAt(K->rAimPanel.x0 + 150, ySize, &row, &chip));
@@ -1343,10 +1343,10 @@ static void TestAimPanel(void)
   TapRowName(AIMROW_MODE);
   CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET && K->ctPanelResets == ctResets + 1 && K->bAimPanelOpen);
   CHECK(IOSTouchCore_MessageShows(_now) && strcmp(K->szMessage, "Aim mode back to Target") == 0);
-  CHECK(IOSTouchCore_AimRowShown(AIMROW_SIZE) && IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_DOT) && PanelLooksRight(956, 440, 62, 62, 21));
+  CHECK(IOSTouchCore_AimRowShown(AIMROW_SIZE) && IOSTouchCore_AimChipChosen(AIMROW_SIZE, IOSTOUCH_CROSS_MEDIUM) && PanelLooksRight(956, 440, 62, 62, 21));
   TapRowName(AIMROW_SIZE);
-  CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_LARGE && K->ctPanelResets == ctResets + 2);
-  CHECK(strcmp(K->szMessage, "Crosshair size back to Large") == 0);
+  CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_DOT && K->ctPanelResets == ctResets + 2);
+  CHECK(strcmp(K->szMessage, "Crosshair size back to Dot") == 0);
   /* AIM held 0.45 s (a ring): everything back, a toast, the panel closes (the tray stays) */
   TapChip(AIMROW_MODE, IOSTOUCH_CROSS_FIXED);
   TapChip(AIMROW_SIZE, IOSTOUCH_CROSS_SMALL);
@@ -1354,8 +1354,8 @@ static void TestAimPanel(void)
   Frames(0.2);
   CHECK(K->fAimRing > 0.2f && K->fAimRing < 0.8f && K->iCrosshairMode == IOSTOUCH_CROSS_FIXED);
   Frames(0.35);
-  CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET && K->iCrosshairSize == IOSTOUCH_CROSS_LARGE && !K->bAimPanelOpen && K->bTrayOpen);
-  CHECK(strcmp(K->szMessage, "Aim back to the defaults: target, large") == 0 && K->ctPanelResets == ctResets + 3 && K->fAimRing == 0.0f);
+  CHECK(K->iCrosshairMode == IOSTOUCH_CROSS_TARGET && K->iCrosshairSize == IOSTOUCH_CROSS_DOT && !K->bAimPanelOpen && K->bTrayOpen);
+  CHECK(strcmp(K->szMessage, "Aim back to the defaults: target, dot") == 0 && K->ctPanelResets == ctResets + 3 && K->fAimRing == 0.0f);
   Up(3, BX(BTN_TRAY_AIM), BY(BTN_TRAY_AIM));
   CHECK(!K->bAimPanelOpen && K->bTrayOpen && Frame(0.016) == 0); /* (its lift doesn't open the panel again) */
   /* held, but slid off before the ring fills: nothing (and no tap) */
@@ -1399,18 +1399,18 @@ static void TestAimPanel(void)
   CHECK(K->bAimPanelOpen && K->bTrayOpen);
   /* a chip's press when the tray goes (a mode change) does nothing */
   {
-    const IOSTouchRect c = IOSTouchCore_AimChipRect(AIMROW_SIZE, IOSTOUCH_CROSS_DOT);
+    const IOSTouchRect c = IOSTouchCore_AimChipRect(AIMROW_SIZE, IOSTOUCH_CROSS_LARGE);
     Down(6, (c.x0 + c.x1) * 0.5, (c.y0 + c.y1) * 0.5);
     IOSTouchCore_SetMode(IOSTOUCH_HIDDEN, _now);
     CHECK(!K->bAimPanelOpen && !K->bTrayOpen);
     IOSTouchCore_SetMode(IOSTOUCH_GAMEPLAY, _now);
     Up(6, (c.x0 + c.x1) * 0.5, (c.y0 + c.y1) * 0.5);
-    CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_LARGE);
+    CHECK(K->iCrosshairSize == IOSTOUCH_CROSS_DOT);
   }
-  /* a bad saved size reads as LARGE */
+  /* a bad saved size reads as DOT (the default) */
   IOSTouchCore_Settings()->iCrosshairSize = 9;
-  CHECK(IOSTouchCore_CrosshairSize() == IOSTOUCH_CROSS_LARGE);
-  IOSTouchCore_Settings()->iCrosshairSize = IOSTOUCH_CROSS_LARGE;
+  CHECK(IOSTouchCore_CrosshairSize() == IOSTOUCH_CROSS_DOT);
+  IOSTouchCore_Settings()->iCrosshairSize = IOSTOUCH_CROSS_DOT;
   /* the smallest phones: the panel fits inside the safe area, under a tray of every button */
   const double aScr[3][6] = { { 568, 320, 0, 0, 0, 0 }, { 844, 390, 47, 0, 47, 21 }, { 667, 375, 0, 0, 0, 0 } };
   for (int k = 0; k < 3; k++) {
@@ -1432,6 +1432,41 @@ static void TestAimPanel(void)
 }
 
 /* ------------------------------------------------------------ NEXT LEVEL */
+/* a network game: no SAVE / LOAD / CHEAT / LEVEL, and nothing holds the game still */
+static void TestNetGame(void)
+{
+  printf("network game\n");
+  _bFull = 0;
+  Phone14();
+  _hud.bCheatOn = 1;
+  SetHud();
+  CHECK(IOSTouchCore_IsShown(BTN_SAVE) && IOSTouchCore_IsShown(BTN_LOAD));
+  _hud.bNetGame = 1;
+  SetHud();
+  CHECK(!IOSTouchCore_IsShown(BTN_SAVE) && !IOSTouchCore_IsShown(BTN_LOAD) && !IOSTouchCore_IsShown(BTN_CHEAT));
+  CHECK(IOSTouchCore_IsShown(BTN_MENU) && IOSTouchCore_IsShown(BTN_NEXTWPN));
+  OpenTray();
+  CHECK(K->bTrayOpen && !IOSTouchCore_IsShown(BTN_TRAY_CHEAT) && !IOSTouchCore_IsShown(BTN_TRAY_LEVEL));
+  CHECK(IOSTouchCore_IsShown(BTN_TRAY_AIM) && IOSTouchCore_IsShown(BTN_TRAY_KEYS));
+  CHECK(IOSTouchCore_ButtonAt(BX(BTN_SAVE), BY(BTN_SAVE)) != BTN_SAVE);
+  Down(0, 400, 200); Up(0, 400, 200);
+  /* the weapon wheel opens but doesn't hold the game */
+  IOSTouchWeapons w = WeaponsN(6);
+  IOSTouchCore_SetWeapons(&w);
+  const double nx = BX(BTN_NEXTWPN), ny = BY(BTN_NEXTWPN);
+  Down(0, nx, ny);
+  Move(0, nx + 15, ny + 15);
+  CHECK(K->bWheelOpen && !IOSTouchCore_HoldsGame());
+  Up(0, nx + 15, ny + 15);
+  Frame(0.016);
+  /* back to single player: SAVE and LOAD again */
+  _hud.bNetGame = 0;
+  SetHud();
+  CHECK(IOSTouchCore_IsShown(BTN_SAVE) && IOSTouchCore_IsShown(BTN_LOAD));
+  _hud.bCheatOn = 0;
+  SetHud();
+}
+
 static void TestNextLevel(void)
 {
   printf("NEXT LEVEL\n");
@@ -1545,6 +1580,7 @@ int main(void)
   TestWheel();
   TestCamera();
   TestAimPanel();
+  TestNetGame();
   TestNextLevel();
   printf("%d passed, %d failed\n", _ctPass, _ctFail);
   return _ctFail ? 1 : 0;

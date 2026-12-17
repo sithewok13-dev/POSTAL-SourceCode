@@ -3084,12 +3084,31 @@ if (!demoCompat)
 #ifdef ALLOW_TWINSTICK
 if (!demoCompat)
 {
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	// Added: iOS: in a network game each dude's sticks come in his own input (the same on
+	// every player's phone), never from this phone's sticks (input.h: InputIOSPackSticks)
+	if (m_pRealm->m_flags.bMultiplayer)
+		{
+		bool bAim = false;
+		double dAim = 0.0;
+		InputIOSUnpackSticks(input, &m_dJoyMoveVel, &m_dJoyMoveAngle, &bAim, &dAim);
+		if (!bCanMove)
+			m_dJoyMoveVel = 0;
+		m_dJoyFireAngle = dAim;
+		m_bJoyFire = bCanFire && bAim;
+		}
+	else
+	{
+#endif
 	GetDudeVelocity(&m_dJoyMoveVel, &m_dJoyMoveAngle);
 	if (!bCanMove)
 		m_dJoyMoveVel = 0;
 
 	m_dJoyFireAngle = 0.f;
 	m_bJoyFire = (bCanFire && GetDudeFireAngle(&m_dJoyFireAngle));
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	}
+#endif
 
 	if (m_dJoyMoveVel > 0 || m_bJoyFire)
 	{

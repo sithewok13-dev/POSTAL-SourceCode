@@ -2784,7 +2784,17 @@ class CPlayInput : public CPlay
 #if PLATFORM_IOS || defined(POSTAL_RIG)
 				// Added: iOS: what the touch buttons asked for
 				bool bIOSEndLevelKey = false;
-				if (!pinfo->IsMP())
+				if (pinfo->IsMP())
+					{
+					// A network game: MENU, as the menu key; NEXT LEVEL, as the next-level key there
+					// (only the host's, while the game is playing). Nothing else (no saving or loading).
+					unsigned uIOS = IOSGame_TakePlayRequests();
+					if ((uIOS & IOSGAME_PLAY_NEXTLEVEL) && pinfo->IsServer() && pinfo->Client()->IsPlaying())
+						pinfo->m_bNextRealmMP = true;
+					if ((uIOS & IOSGAME_PLAY_MENU) && pinfo->m_bChatting == false && !pinfo->IsGameOver())
+						StartMenu(pinfo);
+					}
+				else
 					{
 					unsigned uIOS = IOSGame_TakePlayRequests();
 					// NEXT LEVEL: as if the next-level key (F1) were pressed this frame
@@ -4059,9 +4069,12 @@ class CPlayRealm : public CPlay
 					// Track the local dude with the grip/camera and adjust the sound, too
 					CDude* pdudeLocal = pinfo->LocalDudePointer();
 #if PLATFORM_IOS || defined(POSTAL_RIG)
-					// Added: iOS: the touch controls' frame
+					// Added: iOS: the touch controls' frame (not while the game's menu is up: a
+					// network game plays on under it, and taps must reach the menu)
+					if (!pinfo->m_bInMenu)
 					IOSGame_PlayFrame(prealm, pdudeLocal, pinfo->Camera(), GetInputMode() == INPUT_MODE_LIVE,
-						!pinfo->IsMP() && !g_bLastLevelDemo);
+						!pinfo->IsMP() && !g_bLastLevelDemo, pinfo->IsMP(),
+						pinfo->IsMP() && pinfo->IsServer() && pinfo->Client() && pinfo->Client()->IsPlaying());
 #endif
 					if (pdudeLocal != NULL)
 						{

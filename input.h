@@ -226,6 +226,55 @@
 #define INPUT_STRAFE_LEFT	0x10000000000LL
 #define INPUT_STRAFE_RIGHT	0x20000000000LL
 
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+// Added: iOS: in a network game the touch sticks travel in the dude's own input (sent to
+// every player), in the 22 bits above INPUT_STRAFE_RIGHT: the move stick's direction (9
+// bits) and push (4 steps), the aim's direction (9 bits). dude.cpp reads them there instead
+// of the local sticks (Bjoy.cpp), which would steer every player's dude on each phone.
+#define INPUT_IOS_MOVE			0x0000040000000000ULL	// the move stick is pushed
+#define INPUT_IOS_MOVE_ANGLE_BIT	43						// 9 bits: 0..511 = 0..360 degrees
+#define INPUT_IOS_MOVE_VEL_BIT	52						// 2 bits: push 1..4 quarters
+#define INPUT_IOS_AIM			0x0080000000000000ULL	// the aim stick is held
+#define INPUT_IOS_AIM_ANGLE_BIT	56						// 9 bits: 0..511 = 0..360 degrees
+#define INPUT_IOS_STICKS_MASK	0xFFFFFC0000000000ULL
+
+inline U64 InputIOSAngleBits(double dDeg)
+	{
+	int i = (int)(dDeg * 512.0 / 360.0 + 0.5);
+	return (U64)(((i % 512) + 512) % 512);
+	}
+
+// Packs the sticks (angles in degrees, the dude's terms: 0 east, 90 up the screen)
+inline U64 InputIOSPackSticks(bool bMove, double dMoveVel, double dMoveDeg, bool bAim, double dAimDeg)
+	{
+	U64 u = 0;
+	if (bMove && dMoveVel > 0.0)
+		{
+		int iVel = (int)(dMoveVel * 4.0 + 0.999);
+		iVel = iVel < 1 ? 1 : (iVel > 4 ? 4 : iVel);
+		u |= INPUT_IOS_MOVE | (InputIOSAngleBits(dMoveDeg) << INPUT_IOS_MOVE_ANGLE_BIT)
+			| ((U64)(iVel - 1) << INPUT_IOS_MOVE_VEL_BIT);
+		}
+	if (bAim)
+		u |= INPUT_IOS_AIM | (InputIOSAngleBits(dAimDeg) << INPUT_IOS_AIM_ANGLE_BIT);
+	return u;
+	}
+
+// Unpacks them (the same numbers on every player's phone)
+inline void InputIOSUnpackSticks(U64 u, double* pdMoveVel, double* pdMoveDeg, bool* pbAim, double* pdAimDeg)
+	{
+	*pdMoveVel = 0.0;
+	*pdMoveDeg = 0.0;
+	if (u & INPUT_IOS_MOVE)
+		{
+		*pdMoveVel = (double)(((u >> INPUT_IOS_MOVE_VEL_BIT) & 3) + 1) / 4.0;
+		*pdMoveDeg = (double)((u >> INPUT_IOS_MOVE_ANGLE_BIT) & 511) * 360.0 / 512.0;
+		}
+	*pbAim = (u & INPUT_IOS_AIM) != 0;
+	*pdAimDeg = *pbAim ? (double)((u >> INPUT_IOS_AIM_ANGLE_BIT) & 511) * 360.0 / 512.0 : 0.0;
+	}
+#endif
+
 // Use this for when you don't want the dude to do anything
 #define INPUT_IDLE			360
 

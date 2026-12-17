@@ -19,6 +19,7 @@ add_executable(POSTAL MACOSX_BUNDLE
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSSupport.m
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSGame.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSTouchCore.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/IOSNet.c
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSTouch.m
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSPhotos.m
   ${CMAKE_CURRENT_SOURCE_DIR}/POSTAL.INI
@@ -29,7 +30,7 @@ set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/POSTAL.INI PROPERTIES MA
 set_source_files_properties(${POSTAL_SRCS} PROPERTIES COMPILE_OPTIONS "-w")
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/IOSSupport.m ${CMAKE_CURRENT_SOURCE_DIR}/IOSTouch.m
   ${CMAKE_CURRENT_SOURCE_DIR}/IOSPhotos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wall;-Wextra;-Werror;-Wno-unused-parameter;-Wno-missing-field-initializers")
-set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/IOSTouchCore.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wno-unused-parameter;-Wno-missing-field-initializers")
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/IOSTouchCore.c ${CMAKE_CURRENT_SOURCE_DIR}/IOSNet.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wno-unused-parameter;-Wno-missing-field-initializers")
 # IOSGame includes the game's 1997 headers, which warn by the dozen:
 # warnings off here; their own lines are checked with -Wall in the Linux rig.
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/IOSGame.cpp

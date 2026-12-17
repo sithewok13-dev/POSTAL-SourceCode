@@ -36,6 +36,10 @@
 
 #include "RSPiX.h"
 #include "netbrowse.h"
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+#include "ProtoBSDIP.h"
+#include "IOSNet.h"  // Added: iOS: the Wi-Fi's addresses, asked one by one
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -81,6 +85,11 @@ int16_t CNetBrowse::Startup(							// Returns 0 if sucessfull, non-zero otherwis
 
 	// Save base port
 	m_usBasePort = usPort;
+
+#if PLATFORM_IOS
+	// Added: iOS: ask for Local Network access now, before the first search
+	IOSNet_AskLocalNetwork();
+#endif
 
 	// Create socket on which to broadcast
 	sResult = m_socketBrowse.Open(m_usBasePort + Net::BroadcastPortOffset, RSocket::typDatagram, RSocket::optDontBlock, callback);
@@ -143,7 +152,13 @@ void CNetBrowse::Update(
 
 		// Broadcast the message
 		int32_t lBytesSent;
+#ifdef POSTAL_RIG
+		// Test rig only: $POSTAL_RIG_NOBROADCAST: no broadcast, as on a phone (the addresses alone)
+		lBytesSent = sizeof(buf1);
+		int16_t serr = getenv("POSTAL_RIG_NOBROADCAST") ? 0 : m_socketBrowse.SendTo(buf1, sizeof(buf1), &lBytesSent, &address);
+#else
 		int16_t serr = m_socketBrowse.SendTo(buf1, sizeof(buf1), &lBytesSent, &address);
+#endif
 		if (serr == 0)
 			{
 			if (lBytesSent != sizeof(buf1))
@@ -154,6 +169,37 @@ void CNetBrowse::Update(
 			if (serr != RSocket::errWouldBlock)
 				TRACE("CNetBrowse::Update(): Error sending broadcast!\n");
 			}
+
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+		// Added: iOS: iOS sends no broadcasts for apps without Apple's multicast entitlement
+		// (sideloaded apps can't have it), so ask every address on the Wi-Fi (its /24) too,
+		// one small packet each; a host answers to the address the question came from.
+		// (The broadcast above may fail there: the addresses were asked all the same.)
+		{
+		static unsigned int s_aulAddr[1024];
+		const int ct = IOSNet_LanTargets(s_aulAddr, (int)(sizeof(s_aulAddr) / sizeof(s_aulAddr[0])));
+		int ctSent = 0;
+		for (int i = 0; i < ct; i++)
+			{
+			RSocket::Address addressOne = address;
+			RProtocolBSDIP::AddressIP* pip = (RProtocolBSDIP::AddressIP*)&addressOne;
+			pip->address.sin_addr.s_addr = s_aulAddr[i];
+			int32_t lSentOne = 0;
+			if (m_socketBrowse.SendTo(buf1, sizeof(buf1), &lSentOne, &addressOne) == 0)
+				ctSent++;
+			}
+		if (ct > 0)
+			serr = 0;	// (whatever came of them: the next round in BroadcastInterval)
+#ifdef POSTAL_RIG
+		static int32_t s_lLogged = 0;
+		if (ct > 0 && lTime - s_lLogged > 10000)
+			{
+			s_lLogged = lTime;
+			fprintf(stderr, "RIG NET: browse asked %d of %d addresses\n", ctSent, ct);
+			}
+#endif
+		}
+#endif
 
 		// If there was no error, reset the timer.  If there was an error, we want to
 		// retry as soon as possible.  If the error is a recurring one that won't go
@@ -169,10 +215,23 @@ void CNetBrowse::Update(
 	// we can ignore it as well.  Bad messages could come from a foreign app that is
 	// using the same port as us.  If we do get a message, the address of the sender
 	// will be recorded -- this gives us the host's address!
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	// Added: iOS: several replies may be waiting (every address was asked): read them all
+	for (int iReply = 0; iReply < 16; iReply++)
+	{
+#endif
 	CHost host;
 	int32_t lReceived;
 	U8 buf[sizeof(host.m_acName) + 4 + 4];
 	int16_t serr = m_socketBrowse.ReceiveFrom(buf, sizeof(buf), &lReceived, &host.m_address);
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	if (serr != 0)
+		{
+		if (serr != RSocket::errWouldBlock)
+			TRACE("CNetBrowse::Update(): Error receiving broadcast!\n");
+		break;
+		}
+#endif
 	if (serr == 0)
 		{
 		// Validate the message to make sure it was sent by another app of this
@@ -236,6 +295,9 @@ void CNetBrowse::Update(
 		if (serr != RSocket::errWouldBlock)
 			TRACE("CNetBrowse::Update(): Error receiving broadcast!\n");
 		}
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	}
+#endif
 
 	// Check for hosts that haven't been heard from in too long a time,
 	// and should therefore be dropped.

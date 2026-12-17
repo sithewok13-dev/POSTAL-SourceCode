@@ -285,7 +285,7 @@ static UILabel *MakeLabel(CGFloat size, CGFloat alpha)
   k->bShowFps = [d boolForKey:KEY_SHOW_FPS] ? 1 : 0;
   if ([d objectForKey:KEY_SHOW_CAMERA]) k->bShowCamera = [d boolForKey:KEY_SHOW_CAMERA] ? 1 : 0;
   if ([d objectForKey:KEY_CROSSHAIR]) k->iCrosshairMode = (int)[d integerForKey:KEY_CROSSHAIR]; /* (a bad value reads as TARGET) */
-  if ([d objectForKey:KEY_CROSS_SIZE]) k->iCrosshairSize = (int)[d integerForKey:KEY_CROSS_SIZE]; /* (a bad value reads as LARGE) */
+  if ([d objectForKey:KEY_CROSS_SIZE]) k->iCrosshairSize = (int)[d integerForKey:KEY_CROSS_SIZE]; /* (a bad value reads as DOT; never chosen: DOT) */
   bFpsSaved = k->bShowFps;
   bCameraSaved = k->bShowCamera;
   iCrossSaved = k->iCrosshairMode;

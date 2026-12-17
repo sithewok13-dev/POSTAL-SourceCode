@@ -97,6 +97,7 @@ static int _iLevelPick = -1;
 /* the HUD rectangles the layout was made for (fractions) */
 static float _afLaidBar[4], _afLaidText[4], _afLaidGap[4];
 static int _bLaidFull = -1;
+static int _bLaidNet = -1; /* (a network game: no SAVE, LOAD or CHEAT in the top row) */
 static double _inL, _inT, _inR, _inB;
 
 static void Init(void)
@@ -113,7 +114,7 @@ static void Init(void)
   C.bShowCamera = 1;
   C.bShowCheat = 0;
   C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
-  C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
+  C.iCrosshairSize = IOSTOUCH_CROSS_SIZE_DEFAULT;
   C.iFpsShown = -1;
   C.iMode = IOSTOUCH_HIDDEN;
   C.iWheelHot = -1;
@@ -166,7 +167,9 @@ static void SetCircle(int b, double x, double y, double r)
 static double ButtonW(int b) { return 2.0 * C.aButtons[b].hw; }
 
 /* ------------------------------------------------------------ visibility */
-static int LevelShows(void) { return C.hud.bCheatOn && C.ctLevels > 0; }
+/* A network game: no saving or loading, no cheat, no level list, nothing holds the game still */
+static int NetGame(void) { return C.hud.bNetGame != 0; }
+static int LevelShows(void) { return C.hud.bCheatOn && C.ctLevels > 0 && !NetGame(); }
 
 static int RectsMeet(const IOSTouchRect *a, double x0, double y0, double x1, double y1)
 {
@@ -201,7 +204,8 @@ int IOSTouchCore_IsShown(int b)
   if (C.iMode == IOSTOUCH_MENU) return b == BTN_BACK; /* (the menus: BACK alone) */
   if (C.iMode != IOSTOUCH_GAMEPLAY || b == BTN_BACK) return 0;
   switch (b) {
-  case BTN_CHEAT: return C.bShowCheat;
+  case BTN_CHEAT: return C.bShowCheat && !NetGame();
+  case BTN_SAVE: case BTN_LOAD: return !NetGame();
   case BTN_CAMERA: return C.bShowCamera;
   case BTN_NEXTLEVEL: return NextLevelShows();
   /* EXECUTE: only while it would do something -- or while a finger still holds it (the execution
@@ -209,6 +213,7 @@ int IOSTouchCore_IsShown(int b)
      finds it: a touch on its spot is the aim stick's. */
   case BTN_EXECUTE: return C.hud.bCanExecute || C.aButtonHeld[BTN_EXECUTE] > 0;
   case BTN_TRAY_LEVEL: return C.bTrayOpen && LevelShows();
+  case BTN_TRAY_CHEAT: return C.bTrayOpen && !NetGame();
   default: break;
   }
   if (b >= BTN_TRAY_FIRST && b <= BTN_TRAY_LAST) return C.bTrayOpen;
@@ -224,7 +229,7 @@ int IOSTouchCore_CrosshairSize(void)
 {
   Init();
   const int z = C.iCrosshairSize;
-  return (z >= IOSTOUCH_CROSS_LARGE && z <= IOSTOUCH_CROSS_DOT) ? z : IOSTOUCH_CROSS_LARGE; /* (a bad value: the default) */
+  return (z >= IOSTOUCH_CROSS_LARGE && z <= IOSTOUCH_CROSS_DOT) ? z : IOSTOUCH_CROSS_SIZE_DEFAULT; /* (a bad value: the default) */
 }
 
 int IOSTouchCore_AimRowShown(int row)
@@ -370,8 +375,8 @@ void IOSTouchCore_AimRowReset(int row, double now)
     IOSTouchCore_ShowMessage("Aim mode back to Target", 0, now);
   }
   else if (row == AIMROW_SIZE) {
-    C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
-    IOSTouchCore_ShowMessage("Crosshair size back to Large", 0, now);
+    C.iCrosshairSize = IOSTOUCH_CROSS_SIZE_DEFAULT;
+    IOSTouchCore_ShowMessage("Crosshair size back to Dot", 0, now);
   }
   else return;
   C.ctPanelResets++;
@@ -382,9 +387,9 @@ void IOSTouchCore_AimResetAll(double now)
 {
   Init();
   C.iCrosshairMode = IOSTOUCH_CROSS_TARGET;
-  C.iCrosshairSize = IOSTOUCH_CROSS_LARGE;
+  C.iCrosshairSize = IOSTOUCH_CROSS_SIZE_DEFAULT;
   C.ctPanelResets++;
-  IOSTouchCore_ShowMessage("Aim back to the defaults: target, large", 0, now);
+  IOSTouchCore_ShowMessage("Aim back to the defaults: target, dot", 0, now);
   SetAimPanelOpen(0);
 }
 
@@ -396,7 +401,7 @@ static void PlaceTray(void)
 {
   int aiShown[BTN_TRAY_LAST - BTN_TRAY_FIRST + 1], ct = 0;
   for (int b = BTN_TRAY_FIRST; b <= BTN_TRAY_LAST; b++) {
-    if (b == BTN_TRAY_LEVEL && !LevelShows()) {
+    if ((b == BTN_TRAY_LEVEL && !LevelShows()) || (b == BTN_TRAY_CHEAT && NetGame())) {
       C.aButtons[b].x = C.aButtons[b].y = -1000; /* (hidden: nothing finds it) */
       continue;
     }
@@ -577,7 +582,8 @@ static void LayoutStrip(double W, double H)
 static int TopRowShows(int b)
 {
   switch (b) {
-  case BTN_CHEAT: return C.bShowCheat;
+  case BTN_CHEAT: return C.bShowCheat && !NetGame();
+  case BTN_SAVE: case BTN_LOAD: return !NetGame();
   case BTN_CAMERA: return C.bShowCamera;
   default: return 1;
   }
@@ -598,8 +604,10 @@ static void PlaceTopRow(void)
     if (TopRowShows(aiOptL[i])) aiL[nL++] = aiOptL[i];
   }
   aiR[nR++] = BTN_MENU;
-  aiR[nR++] = BTN_LOAD;
-  aiR[nR++] = BTN_SAVE;
+  for (int b = BTN_LOAD; b >= BTN_SAVE; b--) { /* (a network game: none; hidden, nothing finds them) */
+    SetCircle(b, -1000, -1000, R);
+    if (TopRowShows(b)) aiR[nR++] = b;
+  }
   if (C.bShowFps) aiR[nR++] = TOPROW_FPS;
   SetCircle(BTN_CAMERA, C.right - 2.0 - R, y, R);
   if (C.bShowCamera) aiR[nR++] = BTN_CAMERA;
@@ -662,7 +670,7 @@ void IOSTouchCore_StatusRects(IOSTouchRect *prTop, IOSTouchRect *prRow2)
   const int ai[7] = { BTN_NEXTWPN, BTN_PREVWPN, BTN_SAVE, BTN_LOAD, BTN_MENU, BTN_CAMERA, BTN_CHEAT };
   for (int i = 0; i < 7; i++) {
     const IOSTouchButton *p = &C.aButtons[ai[i]];
-    if (i >= 5 && !IOSTouchCore_IsShown(ai[i])) continue;
+    if (i >= 5 && !IOSTouchCore_IsShown(ai[i])) continue; /* (SAVE and LOAD, hidden, are far off: no limit) */
     const double x0 = p->x - p->hw, x1 = p->x + p->hw;
     half = fmin(half, (x1 <= cx ? cx - x1 : (x0 >= cx ? x0 - cx : 0.0)) - 8.0);
   }
@@ -693,6 +701,7 @@ void IOSTouchCore_Layout(double W, double H, double inL, double inT, double inR,
   memcpy(_afLaidText, C.hud.afTopText, sizeof(_afLaidText));
   memcpy(_afLaidGap, C.hud.afTopGap, sizeof(_afLaidGap));
   _bLaidFull = C.hud.bFullScreen != 0;
+  _bLaidNet = C.hud.bNetGame != 0;
   C.left = fmax(inL, 8.0);
   C.right = W - fmax(inR, 8.0);
   C.top = inT;
@@ -722,10 +731,12 @@ int IOSTouchCore_SetHud(const IOSTouchHud *pHud)
   Init();
   const int bWasCheat = C.hud.bCheatOn;
   if (pHud) C.hud = *pHud;
+  if (NetGame() && C.bLevelListOpen) C.bLevelListOpen = 0; /* (a network game has no level list) */
   if (bWasCheat != C.hud.bCheatOn && C.bTrayOpen) PlaceTray(); /* (LEVEL comes and goes) */
   if (!pHud || C.W <= 0) return 0;
   return memcmp(_afLaidBar, C.hud.afTopBar, sizeof(_afLaidBar)) || memcmp(_afLaidText, C.hud.afTopText, sizeof(_afLaidText))
-         || memcmp(_afLaidGap, C.hud.afTopGap, sizeof(_afLaidGap)) || _bLaidFull != (C.hud.bFullScreen != 0);
+         || memcmp(_afLaidGap, C.hud.afTopGap, sizeof(_afLaidGap)) || _bLaidFull != (C.hud.bFullScreen != 0)
+         || _bLaidNet != (C.hud.bNetGame != 0);
 }
 
 /* ------------------------------------------------------------ hit testing */
@@ -1787,7 +1798,7 @@ int IOSTouchCore_CrosshairMode(void)
 int IOSTouchCore_HoldsGame(void)
 {
   Init();
-  return C.iMode == IOSTOUCH_GAMEPLAY && (C.bWheelOpen || C.bLevelListOpen);
+  return C.iMode == IOSTOUCH_GAMEPLAY && (C.bWheelOpen || C.bLevelListOpen) && !NetGame(); /* (a network game never stops) */
 }
 
 void IOSTouchCore_Reset(void)
@@ -1810,6 +1821,7 @@ void IOSTouchCore_Reset(void)
   memset(_afLaidText, 0, sizeof(_afLaidText));
   memset(_afLaidGap, 0, sizeof(_afLaidGap));
   _bLaidFull = -1;
+  _bLaidNet = -1;
 }
 
 /* ------------------------------------------------------------ levels */

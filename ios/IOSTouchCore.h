@@ -134,11 +134,12 @@ typedef struct {
 
 /* The crosshair's size (AIM's panel, SIZE; remembered) */
 enum {
-  IOSTOUCH_CROSS_LARGE  = 0, /* the ring, ticks and dot as they were (default) */
+  IOSTOUCH_CROSS_LARGE  = 0, /* the ring, ticks and dot as they were */
   IOSTOUCH_CROSS_MEDIUM = 1, /* the same at 70% */
   IOSTOUCH_CROSS_SMALL  = 2, /* ...at 50% */
   IOSTOUCH_CROSS_DOT    = 3, /* a small white dot with a thin dark outline (a little bigger when locked on) */
 };
+#define IOSTOUCH_CROSS_SIZE_DEFAULT IOSTOUCH_CROSS_DOT /* (the owner's call, ios-v0.1; mode's default is TARGET) */
 /* AIM's panel's rows (the SIZE row is hidden while MODE is OFF; the rows close up) */
 enum { AIMROW_MODE = 0, AIMROW_SIZE, AIMROW_COUNT };
 #define AIMROW_NAME (-1) /* IOSTouchCore_AimTargetAt's "chip" for a row's name */

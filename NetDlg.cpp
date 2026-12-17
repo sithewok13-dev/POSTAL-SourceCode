@@ -289,6 +289,9 @@
 #include "update.h"
 #include "NetDlg.h"
 #include "netbrowse.h"
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+#include "IOSNet.h"  // Added: iOS
+#endif
 
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1295,6 +1298,12 @@ static int16_t SetupDlg(		// Returns 0 on success.
 			ms_pgDoGui.m_sFlags	= RProcessGui::NoCleanScreen;
 
 			ms_pgDoGui.Prepare(ms_pguiRoot, ms_pguiOk, ms_pguiCancel);
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+			// Added: iOS: no focus to start with: the first child is the chat line, and a text
+			// field with the focus brings up the keyboard (ios/IOSGame.cpp), which would cover
+			// START. A tap on the chat line gives it the focus.
+			RGuiItem::SetFocus(NULL);
+#endif
 			}
 		else
 			{
@@ -1481,12 +1490,18 @@ static DLG_ACTION UpdateDialog(						// Returns dialog action
 				{
 				ms_pguiChatSend->SetClicked(FALSE);
 
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+				// Added: iOS: a line sent puts the keyboard away (it covers START); a tap on the
+				// chat line brings it back
+				RGuiItem::SetFocus(NULL);
+#else
 				// If focus is on the chat send . . .
 				if (RGuiItem::ms_pguiFocus == ms_pguiChatSend && ms_pguiChatText)
 					{
 					// Switch back to the edit...makes sense on the user interface, I think.
 					RGuiItem::SetFocus(ms_pguiChatText);
 					}
+#endif
 				}
 			}
 
@@ -3180,6 +3195,28 @@ static int16_t BrowseForSelf(
 
 	// Create browser and start it up
 	bool bFoundSelf = false;
+#if PLATFORM_IOS || defined(POSTAL_RIG)
+	// Added: iOS: the host's own address is its Wi-Fi address. Finding it by a browse
+	// (below) has 3 seconds, and on a phone the first one goes while iOS still asks for
+	// Local Network access (until then everything sent is dropped): hosting failed with
+	// "address could not be determined". (The rig: only with $POSTAL_RIG_SELF set.)
+	{
+	char szSelf[64];
+	bool bUse = true;
+#ifdef POSTAL_RIG
+	bUse = getenv("POSTAL_RIG_SELF") != NULL;
+#endif
+	if (bUse && IOSNet_LocalAddress(szSelf, sizeof(szSelf))
+		&& RSocket::GetAddress(szSelf, g_GameSettings.m_usServerPort, paddress) == 0)
+		{
+		TRACE("BrowseForSelf(): the Wi-Fi address %s\n", szSelf);
+#ifdef POSTAL_RIG
+		fprintf(stderr, "RIG NET: host at its own address %s\n", szSelf);
+#endif
+		return 0;
+		}
+	}
+#endif
 	CNetBrowse browse;
 	sResult = browse.Startup(g_GameSettings.m_usServerPort, &NetBlockingCallback);
 	if (sResult == 0)
