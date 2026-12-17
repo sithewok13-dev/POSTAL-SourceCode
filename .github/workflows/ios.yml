@@ -3,7 +3,7 @@ name: iOS
 # Builds POSTAL.app for iPhone and iPad (unsigned .ipa; sideload it, then copy the
 # res folder of your own POSTAL: Classic and Uncut into Files > On My iPhone > POSTAL).
 # Pushes to "ios" update the ios-latest release; pushes to "ios-dev" only build
-# (a compile check for work in progress). A manual run with "release" publishes
+# (a compile check for work in progress). Other branches don't start a run. A manual run with "release" publishes
 # that tag:
 #   gh workflow run ios.yml --ref ios -f release=ios-v0.1
 # It stops before building unless ios/RELEASE_NOTES.md has the exact line
@@ -42,6 +42,8 @@ jobs:
   build:
     name: POSTAL
     runs-on: macos-15
+    outputs:
+      build_date: ${{ steps.stamp.outputs.date }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -60,6 +62,12 @@ jobs:
       if: env.RELEASE_TAG != ''
       run: |
         set -e
+        # Only the ios branch publishes: a release run of another branch would
+        # build and then publish nothing, so stop it here
+        if [ "$GITHUB_REF" != "refs/heads/ios" ]; then
+          echo "::error::Releases are made from branch ios (this run is on $GITHUB_REF): gh workflow run ios.yml --ref ios -f release=$RELEASE_TAG"
+          exit 1
+        fi
         case "$RELEASE_TAG" in
           ios-v*) ;;
           *) echo "::error::Release tag \"$RELEASE_TAG\" should look like ios-v0.1 (ios-v<version>)."; exit 1 ;;
@@ -115,6 +123,12 @@ jobs:
     - name: Build
       run: ios/ci_run.sh "Build" cmake --build build -- -k 0
 
+    # The build stamp's date (UTC): the first line of the release text,
+    # "Build 80 · 2026-11-09", with the run number
+    - name: Build stamp
+      id: stamp
+      run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
     - name: Package .ipa
       run: |
         set -e
@@ -161,7 +175,9 @@ jobs:
   release:
     name: ${{ inputs.release != '' && format('Publish release {0}', inputs.release) || 'Publish to "iOS latest" release' }}
     needs: build
-    if: github.ref == 'refs/heads/ios' || inputs.release != ''
+    # Only the ios branch publishes. Other branches (ios-dev, or a manual run
+    # of any branch) are built only; their .ipa is kept as the run's artifact.
+    if: github.ref == 'refs/heads/ios'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -193,6 +209,7 @@ jobs:
         prerelease: true
         make_latest: false
         body: |
+          Build ${{ github.run_number }} · ${{ needs.build.outputs.build_date }}
           Development builds, rebuilt after every push to the `ios` branch (run ${{ github.run_number }}, commit ${{ github.sha }}). They may not have been tried yet. For the latest release and how to install it, see ${{ github.server_url }}/${{ github.repository }}/releases/latest
           Sideload postal-ios.ipa, then copy the res folder of your own POSTAL: Classic and Uncut (GOG) into Files > On My iPhone > POSTAL.
         files: out/*.ipa
@@ -217,6 +234,8 @@ jobs:
           cp "out/$ipa" release/
         done
         ls -la release
+        # The release text: the build stamp's line first, then the notes
+        { echo "Build ${{ github.run_number }} · ${{ needs.build.outputs.build_date }}"; echo; cat ios/RELEASE_NOTES.md; } > release-notes.md
         VERSION=${RELEASE_TAG#ios-}
         case "$VERSION" in
           *-*) PRERELEASE=true; LATEST=false ;;
@@ -238,7 +257,7 @@ jobs:
         tag_name: ${{ env.RELEASE_TAG }}
         target_commitish: ${{ github.sha }}
         name: ${{ steps.rel.outputs.name }}
-        body_path: ios/RELEASE_NOTES.md
+        body_path: release-notes.md
         prerelease: ${{ steps.rel.outputs.prerelease }}
         make_latest: ${{ steps.rel.outputs.latest }}
         files: release/*.ipa
@@ -252,7 +271,7 @@ jobs:
     # (a GITHUB_TOKEN push starts no run anyway), so ios-latest isn't rebuilt.
     # continue-on-error: if this fails, the release (already out) still counts.
     - name: Add the release to the AltStore / SideStore source
-      if: env.RELEASE_TAG != ''
+      if: github.ref == 'refs/heads/ios' && env.RELEASE_TAG != ''
       continue-on-error: true
       env:
         GH_TOKEN: ${{ github.token }}
