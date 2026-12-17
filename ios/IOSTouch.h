@@ -32,6 +32,7 @@ typedef struct IOSTouchHud {
                             where NEXT/PREV WPN go if it is at least 2*38+6 pt wide; empty (x1 <= x0): none */
   int   bCheatOn;        /* the cheat is on (invincible, weapons topped up) */
   int   bNextLevel;      /* the next-level key (F1) would end the level now (single player, alive): NEXT LEVEL shows */
+  int   bNetGame;        /* a network game: no SAVE / LOAD, CHEAT or LEVEL, and nothing holds the game still */
   unsigned int uLevel;   /* changes with every level started or loaded */
   /* Full-screen play (the game draws no status strip and no weapon bar): what
      they showed, for the overlay to draw. All zero/empty outside play. */
@@ -118,7 +119,7 @@ enum {
   IOSTOUCH_CROSS_OFF    = 2, /* none */
 };
 int  IOSTouch_CrosshairMode(void);
-int  IOSTouch_HoldsGame(void);          /* the wheel or the level list is open: the game should hold still */
+int  IOSTouch_HoldsGame(void);          /* the wheel or the level list is open: the game should hold still (never in a network game) */
 void IOSTouch_ShowMessage(const char *pszText, double fSeconds);
 
 /* The level list (tray LEVEL, cheat on): the game calls SetLevels once (names copied, in order);

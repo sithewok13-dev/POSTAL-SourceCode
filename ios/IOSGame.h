@@ -32,8 +32,10 @@ enum {
 class CCamera;
 
 // Every frame of play (play.cpp CoreLoopRender, after Update): the realm, the player, the camera;
-// bLive: live input (not a demo); bSinglePlayer: not a network game nor the ending's demo
-void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer);
+// bLive: live input (not a demo); bSinglePlayer: not a network game nor the ending's demo;
+// bNetGame: a network game; bNetCanAdvance: ...whose host may end the level now (the game's F1 rule)
+void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer,
+	bool bNetGame, bool bNetCanAdvance);
 // A level's realm is about to be cleared or deleted (play.cpp): forget its dude and camera
 void IOSGame_LevelGone(void);
 // Every frame shown, before IOSGame_Present (Bdisp): the frame as 0xAARRGGBB pixels, for photos
@@ -47,13 +49,14 @@ unsigned IOSGame_TakePlayRequests(void);
 int IOSGame_TakeNext(int16_t* psRealm);
 
 // The player's input for this frame (input.cpp): adds the buttons' bits
-U32 IOSGame_Input(U32 input);
+// (a network game: the touch sticks too, packed into it: input.h InputIOSPackSticks)
+U64 IOSGame_Input(U64 input);
 // Twin-stick movement and facing (Bjoy.cpp): false if the touch controls don't move/aim
 bool IOSGame_Move(double* pdVel, double* pdAngle);
 bool IOSGame_Aim(double* pdAngle);
 
 
-// The wheel or the level list holds the game still (its clock stops)
+// The wheel or the level list holds the game still (its clock stops; never in a network game)
 bool IOSGame_HoldsGame(void);
 
 // The quick save slot's file (rspix path)

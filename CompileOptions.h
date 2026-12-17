@@ -481,7 +481,7 @@
 			//#define START_MENU_ADDON_ITEM
 		#endif
 	#elif TARGET == POSTAL_2015
-		#if !defined(POSTAL_RIG)	// Added: iOS: the Linux test rig tries network play
+		#if !defined(POSTAL_RIG) && !PLATFORM_IOS	// Added: iOS: network play on iOS (and the Linux test rig)
 		#define MULTIPLAYER_REMOVED
 		#endif
 		#define EDITOR_REMOVED
@@ -493,7 +493,7 @@
 // Turn off multiplayer on MacOSX/Linux...not worth it.  --ryan.
 //  This just takes it out of the menus...code is still compiled in.
 #if 1 //PLATFORM_UNIX
-    #if !defined(POSTAL_RIG)	// Added: iOS: the Linux test rig tries network play
+    #if !defined(POSTAL_RIG) && !PLATFORM_IOS	// Added: iOS: network play on iOS (and the Linux test rig)
     #define MULTIPLAYER_REMOVED
     #endif
 	#define EDITOR_REMOVED

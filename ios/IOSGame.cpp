@@ -14,6 +14,8 @@
 #include "IOSTouch.h"
 #include "camera.h"
 #include "hood.h"
+#include "ORANGE/GUI/guiItem.h"
+#include "ORANGE/GUI/edit.h"
 #include "SDL.h"	// (SDL_GetTicks)
 #if PLATFORM_IOS
 #include "IOSPhotos.h"
@@ -31,6 +33,9 @@ static unsigned		s_uPlayReq		= 0;	// IOSGAME_PLAY_*
 static int				s_iNext			= IOSGAME_NEXT_NONE;
 static int16_t			s_sNextRealm	= 0;
 static bool				s_bCheat			= false;
+static bool				s_bNetGame		= false;	// the level being played is a network game (PlayFrame)
+static int				s_iWantWeapon	= -1;		// a network game: the weapon the wheel picked, asked for with the
+static int				s_ctWantFrames	= 0;		// ...game's weapon keys over the next frames (the dude is everyone's)
 static bool				s_bKeyboard		= false;
 static int				s_ctRestart		= 0;	// frames left to send the revive key (a tap after death)
 static unsigned		s_uLevel			= 0;	// bumped for each new realm
@@ -392,9 +397,19 @@ void IOSGame_LevelGone(void)
 	s_bCrossNow = s_bCanExecNow = s_bAliveNow = s_bNextLevelNow = false;
 	}
 
-void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer)
+void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLive, bool bSinglePlayer,
+	bool bNetGame, bool bNetCanAdvance)
 	{
 	s_bNextLevelNow = false;
+	s_bNetGame = bNetGame;
+	// A network game: the cheat is single player only. Off without touching the dude (everyone's
+	// copy of the game must stay the same; the cheat never touched this one)
+	if (bNetGame && s_bCheat)
+		{
+		s_bCheat = false;
+		s_pdudeInvincibleSet = NULL;
+		IOSTouch_ShowMessage("Cheat off: single player only", 2.5);
+		}
 	// Demos (the attract mode, the ending) play recorded input: leave them alone
 	if (!bLive)
 		return;
@@ -426,8 +441,12 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 	s_bCrossNow = s_bCanExecNow = false;
 	s_bAliveNow = pdude && !pdude->IsDead();
 	// NEXT LEVEL: while the next-level key (F1) would end the level now (the game's own goal
-	// check, whatever the level's scoring), single player, alive
-	s_bNextLevelNow = bSinglePlayer && s_bAliveNow && prealm->IOS_NextLevelKeyEnds();
+	// check, whatever the level's scoring), single player, alive; in a network game, as the
+	// game's F1 there: the host's, while the game is playing (no goal needed)
+	if (bNetGame)
+		s_bNextLevelNow = bNetCanAdvance && s_bAliveNow;
+	else
+		s_bNextLevelNow = bSinglePlayer && s_bAliveNow && prealm->IOS_NextLevelKeyEnds();
 	if (s_bAliveNow)
 		{
 		s_bCanExecNow = pdude->IOS_CanExecute();
@@ -474,6 +493,15 @@ void IOSGame_PlayFrame(CRealm* prealm, CDude* pdude, CCamera* pcamera, bool bLiv
 				pdude->GetX(), pdude->GetY(), pdude->GetZ(), pdude->m_dRot, pdude->m_stockpile.m_sHitPoints,
 				pdude->m_stockpile.m_sNumBullets, pdude->m_stockpile.m_sNumShells, (int)pdude->GetCurrentWeapon(),
 				(int)pdude->m_state, (long)prealm->m_time.GetGameTime());
+			// every dude in the realm (a network game: each copy's view of all players, to compare)
+			fprintf(f, "dudes");
+			for (CListNode<CThing>* pln = prealm->m_aclassHeads[CThing::CDudeID].m_pnNext;
+				pln != &(prealm->m_aclassTails[CThing::CDudeID]); pln = pln->m_pnNext)
+				{
+				CDude* pd = (CDude*)pln->m_powner;
+				fprintf(f, " %d:%.0f,%.0f,%d,%d", (int)pd->m_sDudeNum, pd->GetX(), pd->GetZ(), (int)pd->m_stockpile.m_sHitPoints, (int)pd->GetCurrentWeapon());
+				}
+			fprintf(f, "\n");
 			fclose(f);
 			char szFinal[1024];
 			snprintf(szFinal, sizeof(szFinal), "%s/dude.state", pszDir ? pszDir : ".");
@@ -529,9 +557,49 @@ static void TopBar(IOSTouchHud* phud)
 	phud->afTopGap[2] = (float)(290.0 / w); phud->afTopGap[3] = 40.0f / 480.0f;
 	}
 
+// A text field has the focus: the menus' player name, host name and address to connect to,
+// the network dialogs' chat line (an REdit shown, with every parent shown)
+static bool EditHasFocus(void)
+	{
+	RGuiItem* pgui = RGuiItem::ms_pguiFocus;
+	if (!pgui || pgui->m_type != RGuiItem::Edit)
+		return false;
+	for (RGuiItem* p = pgui; p; p = p->GetParent())
+		if (!p->m_sVisible)
+			return false;
+	return true;
+	}
+
 void IOSGame_Present(void* pSDLWindow)
 	{
 	s_uPresents++;
+	// The iOS keyboard comes up while a text field has the focus, and goes with it (unless
+	// the tray's keyboard asked for it). Its letters reach the field as key presses.
+	{
+	static bool s_bEditKeys = false;
+	static RGuiItem* s_pguiEdit = NULL;
+	const bool bEdit = EditHasFocus();
+	if (bEdit && RGuiItem::ms_pguiFocus != s_pguiEdit)
+		{
+		// The caret after the text, so the keyboard's delete key takes the old text away
+		// (it starts at the front: a phone has no arrow keys to move it)
+		REdit* pedit = (REdit*)RGuiItem::ms_pguiFocus;
+		pedit->m_sCaretPos = (int16_t)strlen(pedit->m_szText);
+		pedit->Compose();
+		}
+	s_pguiEdit = bEdit ? RGuiItem::ms_pguiFocus : NULL;
+	if (bEdit != s_bEditKeys)
+		{
+		s_bEditKeys = bEdit;
+		if (bEdit)
+			SDL_StartTextInput();
+		else if (!s_bKeyboard)
+			SDL_StopTextInput();
+#ifdef POSTAL_RIG
+		fprintf(stderr, "RIG KEYBOARD: %s\n", bEdit ? "up" : "down");
+#endif
+		}
+	}
 	bool bPlaying = (s_uPresents - s_uLastPlay) <= 1 && s_pdude != NULL;
 	if (!bPlaying)
 		{
@@ -557,6 +625,7 @@ void IOSGame_Present(void* pSDLWindow)
 	hud.bCheatOn = s_bCheat;
 	FillFullScreenHud(&hud);
 	hud.bNextLevel = (bPlaying && s_bNextLevelNow) ? 1 : 0;
+	hud.bNetGame = (bPlaying && s_bNetGame) ? 1 : 0;
 	hud.uLevel = s_uLevel;
 	// The crosshair and EXECUTE, as PlayFrame found them (only it may touch the dude:
 	// a frame shown just after a level is torn down still has the old one)
@@ -605,7 +674,18 @@ void IOSGame_Present(void* pSDLWindow)
 		s_ctRestart = 0;
 		req = 0;
 		(void)IOSTouch_TakeLevelPick();
+		s_iWantWeapon = -1;
 		return;
+		}
+
+	if (s_bNetGame)
+		{
+		// A network game: no saving, loading, cheat or level list (their buttons are hidden;
+		// anything that came in on the way is dropped). MENU, the keyboard, photos and the
+		// host's NEXT LEVEL go on below.
+		req &= ~(IOSTOUCH_REQ_SAVESCREEN | IOSTOUCH_REQ_QUICKSAVE | IOSTOUCH_REQ_LOADSCREEN
+			| IOSTOUCH_REQ_QUICKLOAD | IOSTOUCH_REQ_CHEAT | IOSTOUCH_REQ_LEVEL);
+		(void)IOSTouch_TakeLevelPick();
 		}
 
 	if (req & IOSTOUCH_REQ_MENU)			s_uPlayReq |= IOSGAME_PLAY_MENU;
@@ -676,7 +756,48 @@ int IOSGame_TakeNext(int16_t* psRealm)
 ////////////////////////////////////////////////////////////////////////////////
 // Input
 ////////////////////////////////////////////////////////////////////////////////
-U32 IOSGame_Input(U32 input)
+static double ScreenAngle(float x, float y)
+	{
+	// Screen terms (right +, up +) to the dude's rotation: 0 east, 90 up the screen
+	double d = atan2((double)y, (double)x) * 180.0 / M_PI;
+	if (d < 0)
+		d += 360.0;
+	return d;
+	}
+
+// The move stick: false while it isn't pushed
+static bool IOSGame_MoveStick(double* pdVel, double* pdAngle)
+	{
+	float x = s_in.fMoveX, y = s_in.fMoveY;
+	double v = sqrt((double)x * x + (double)y * y);
+	if (v < 0.01)
+		return false;
+	*pdVel = v > 1.0 ? 1.0 : v;
+	*pdAngle = ScreenAngle(x, y);
+	return true;
+	}
+
+// The game's weapon key that takes the dude one step towards iWant (dude.cpp's
+// rules: keys 1-9 are the weapons from the machine gun to the flamethrower (5 again: the
+// heatseekers); 10 steps through the mines; 0 through no weapon and the double barrel)
+static U32 NetWeaponKey(int iWant)
+	{
+	if (iWant >= CDude::SemiAutomatic && iWant <= CDude::FlameThrower)
+		return INPUT_WEAPON_0 + ((U32)iWant << INPUT_WEAPONS_BIT);
+	switch (iWant)
+		{
+		case CDude::ProximityMine:
+		case CDude::TimedMine:
+		case CDude::BouncingBettyMine:
+			return INPUT_WEAPON_10;
+		case CDude::DoubleBarrel:
+			return INPUT_WEAPON_0;
+		default:
+			return 0;
+		}
+	}
+
+U64 IOSGame_Input(U64 input)
 	{
 	if (s_ctRestart > 0)
 		{
@@ -713,35 +834,53 @@ U32 IOSGame_Input(U32 input)
 	if (s_in.ulButtons & IOSTOUCH_PREVWEAPON)	input |= INPUT_WEAPON_PREV;
 	if (s_in.iSelectWeapon > 0 && s_pdude)
 		{
-		if (s_pdude->SetWeapon((CDude::WeaponType)(s_in.iSelectWeapon - 1), false))
+		if (s_bNetGame)
+			{
+			// A network game: the dude is changed only through his input (sent to every
+			// player), so the pick is asked for with the game's own weapon keys
+			s_iWantWeapon = s_in.iSelectWeapon - 1;
+			s_ctWantFrames = 12;
+			}
+		else if (s_pdude->SetWeapon((CDude::WeaponType)(s_in.iSelectWeapon - 1), false))
 			PlaySample(g_smidLoadedWeapon, SampleMaster::UserFeedBack);	// as NEXT/PREV do
+		}
+	if (s_iWantWeapon >= 0)
+		{
+		const int iCur = s_pdude ? (int)s_pdude->GetCurrentWeapon() : -1;
+		if (!s_bNetGame || !s_pdude || bDead || iCur == s_iWantWeapon || --s_ctWantFrames < 0)
+			s_iWantWeapon = -1;
+		else if (!(input & INPUT_WEAPONS_MASK))
+			input |= NetWeaponKey(s_iWantWeapon);
+		}
+	if (s_bNetGame)
+		{
+		// A network game: the sticks go in the input too (dude.cpp reads every dude's from his own)
+		double dVel = 0.0, dMove = 0.0, dAim = 0.0;
+		const bool bMove = IOSGame_MoveStick(&dVel, &dMove);
+		const bool bAim = s_in.bAim && !bDead;
+		if (bAim)
+			dAim = ScreenAngle(s_in.fAimX, s_in.fAimY);
+		input = (input & ~INPUT_IOS_STICKS_MASK) | InputIOSPackSticks(bMove, dVel, dMove, bAim, dAim);
 		}
 	return input;
 	}
 
-static double ScreenAngle(float x, float y)
-	{
-	// Screen terms (right +, up +) to the dude's rotation: 0 east, 90 up the screen
-	double d = atan2((double)y, (double)x) * 180.0 / M_PI;
-	if (d < 0)
-		d += 360.0;
-	return d;
-	}
-
 bool IOSGame_Move(double* pdVel, double* pdAngle)
 	{
-	float x = s_in.fMoveX, y = s_in.fMoveY;
-	double v = sqrt((double)x * x + (double)y * y);
-	if (v < 0.01)
-		return false;
-	*pdVel = v > 1.0 ? 1.0 : v;
-	*pdAngle = ScreenAngle(x, y);
-	return true;
+	// (a network game: the dude reads it from his input instead -- and never a controller's
+	// stick from here, which would steer every player's dude)
+	if (s_bNetGame)
+		{
+		*pdVel = 0.0;
+		*pdAngle = 0.0;
+		return true;
+		}
+	return IOSGame_MoveStick(pdVel, pdAngle);
 	}
 
 bool IOSGame_Aim(double* pdAngle)
 	{
-	if (!s_in.bAim)
+	if (!s_in.bAim || s_bNetGame)
 		return false;
 	*pdAngle = ScreenAngle(s_in.fAimX, s_in.fAimY);
 	return true;

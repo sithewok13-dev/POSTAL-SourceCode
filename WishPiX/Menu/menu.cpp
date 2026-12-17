@@ -1463,6 +1463,18 @@ extern void DoMenuInput(		// Returns nothing.
 				{
 					sChooseCurrent	= TRUE;
 					pie->sUsed	= TRUE;
+					// Added: iOS: a tap on an item's text field (the player's name, the address to
+					// connect to, the host's name) only picks it, to type in (the keyboard comes up:
+					// ios/IOSGame.cpp); a tap on the item's name, or Return, chooses it
+					RGuiItem* pgui = ms_pmenu->ami[ms_sCurItem].pgui;
+					const int16_t sTapX = pie->sPosX - ms_msgbox.m_sX, sTapY = pie->sPosY - ms_msgbox.m_sY;
+					if (pgui && pgui->m_type == RGuiItem::Edit
+						&& sTapX >= pgui->m_sX - 8 && sTapX < pgui->m_sX + pgui->m_im.m_sWidth + 8
+						&& sTapY >= pgui->m_sY - 8 && sTapY < pgui->m_sY + pgui->m_im.m_sHeight + 8)
+						{
+						sChooseCurrent	= FALSE;
+						ms_guiIndicator.Move(INDICATOR_POS_X(ms_sCurItem), INDICATOR_POS_Y(ms_sCurItem));
+						}
 				}
 			}
 			//pie->sUsed	= TRUE;
