@@ -29,7 +29,7 @@ AltStore here means AltStore Classic; AltStore PAL can't install it. The newest 
 - **Weapon wheel.** Slide NEXT WPN or PREV WPN and every weapon is there at once, with the game's own icons and ammo counts.
 - **Quick save and quick load.** Hold SAVE or LOAD.
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
-- **Jump to any level.** With the cheat on, LEVEL lists all 22 levels of POSTAL: Classic and Uncut, Special Delivery and Super Postal included.
+- **Jump to any level.** With the cheat on, LEVEL lists every level of POSTAL: Classic and Uncut, Special Delivery and Super Postal included.
 - **NEXT LEVEL.** Once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
 - **A crosshair** where your shots will go. It locks onto whoever you'd hit or stays ahead of you, in four sizes down to a small dot (AIM in the tray). It starts as a small dot that locks on.
 - **Multiplayer over Wi-Fi.** Co-op and deathmatch with friends on the same Wi-Fi: START, MULTIPLAYER, then HOST GAME, or JOIN GAME and BROWSE. Untested on iPhone so far.
@@ -44,7 +44,7 @@ All of this is behind the MENU button: tap it for the game's menu, hold it for t
 <img src="https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/docs/ios/screenshots/city-explosion.jpg" width="49%" alt="The City: an explosion in front of the Used Fruit shop">
 <img src="https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/docs/ios/screenshots/home-snow-fire.jpg" width="49%" alt="Home: a fireball by the police car on a snowy street">
 <img src="https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/docs/ios/screenshots/truckstop-night.jpg" width="49%" alt="The Truck Stop at night, under the Honey Hole doughnut">
-<img src="https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/docs/ios/screenshots/construction-site.jpg" width="49%" alt="The Construction Site: armed hostiles run in past a bulldozer">
+<img src="https://raw.githubusercontent.com/sithewok13-dev/POSTAL-SourceCode/ios/docs/ios/screenshots/construction-site.jpg" width="49%" alt="The Construction Site: armed hostiles run in past a front loader">
 </p>
 
 *All pictures come from the app's game code running on a computer with real game data. In the first two, the touch controls are drawn from the app's own layout code; on an iPhone they look much the same.*

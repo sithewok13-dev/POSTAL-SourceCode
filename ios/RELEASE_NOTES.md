@@ -33,7 +33,7 @@ The first numbered release. Everything is new:
 - **Weapon wheel:** slide NEXT WPN or PREV WPN and every weapon is there at once, with the game's own icons and ammo counts.
 - **Quick save and quick load:** hold SAVE or LOAD.
 - **A cheat button** (a hand grenade): you can't die, you get every weapon with endless ammo, and the secret Deathwad.
-- **Jump to any level:** with the cheat on, LEVEL lists all 22 levels.
+- **Jump to any level:** with the cheat on, LEVEL lists every level.
 - **NEXT LEVEL:** once you've killed enough to finish a level, a gold NEXT LEVEL button appears under the status line. Tap it to go on, as F1 does on PC.
 - **A crosshair** shows where your shots will go: it locks onto whoever you'd hit, or stays ahead of you, in four sizes down to a small dot. It starts as a small dot that locks on.
 - **Camera button:** one tap saves a screenshot to your Photos.
@@ -71,7 +71,7 @@ health armor      weapon ammo
 
 **MENU.** Tap it for the game's own menu. Hold it for 0.45 seconds to open the **tray**, a row of extra buttons under it, from left to right:
 
-- **LEVEL** (only while the cheat is on) opens a list of all 22 levels; tap one to go there. The game holds still while the list is open.
+- **LEVEL** (only while the cheat is on) opens a list of every level; tap one to go there. The game holds still while the list is open.
 - **CHEAT** shows the grenade button in the top row and switches the cheat on (you'll hear a laugh). Tap the grenade to switch the cheat on or off. CHEAT in the tray again hides the grenade and switches the cheat off.
 - The **camera** icon shows or hides the camera button.
 - **AIM** opens a small panel under the tray for the crosshair. **MODE**: TARGET (it jumps onto whoever your shots would hit, and its ring tightens), FIXED (always a set distance ahead of the Postal Dude) or OFF. **SIZE**: LARGE, MEDIUM, SMALL or DOT (a small white dot with a dark edge, so it shows on snow; the default). Tap a choice and it changes at once. Tap MODE or SIZE to put that row back to its default. Hold AIM for half a second to put everything back (TARGET, DOT, the defaults). AIM shows the mode you're on; it's lit while the panel is open. Tap anywhere else to close the panel and the tray.
