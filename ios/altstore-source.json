@@ -40,6 +40,17 @@
       ],
       "versions": [
         {
+          "version": "0.1.56",
+          "buildVersion": "56",
+          "marketingVersion": "build 56",
+          "date": "2026-12-20T03:33:17Z",
+          "localizedDescription": "Build 56 · 2026-12-20: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
+          "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
+          "size": 1192993,
+          "sha256": "303f46242a798f83f0d1acc8008f0446ba27298c4e23d2389c4389f5aef7c52d",
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "0.1.55",
           "buildVersion": "55",
           "marketingVersion": "ios-v0.1",
@@ -57,11 +68,11 @@
           "NSPhotoLibraryAddUsageDescription": "CAMERA saves your photos of the game to your photo library."
         }
       },
-      "version": "0.1.55",
-      "versionDate": "2026-12-17T21:22:06Z",
-      "versionDescription": "The first numbered release. Everything is new:\n- Twin-stick touch controls\n- The whole screen\n- Weapon wheel\n- Quick save and quick load\n- A cheat button\n- Jump to any level\n- NEXT LEVEL\n- A crosshair\n\nFull notes: https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/tag/ios-v0.1",
-      "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-v0.1/postal-ios.ipa",
-      "size": 1192994
+      "version": "0.1.56",
+      "versionDate": "2026-12-20T03:33:17Z",
+      "versionDescription": "Build 56 · 2026-12-20: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
+      "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
+      "size": 1192993
     }
   ],
   "news": []
