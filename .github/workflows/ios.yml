@@ -2,7 +2,10 @@ name: iOS
 
 # Builds POSTAL.app for iPhone and iPad (unsigned .ipa; sideload it, then copy the
 # res folder of your own POSTAL: Classic and Uncut into Files > On My iPhone > POSTAL).
-# Pushes to "ios" update the ios-latest release; pushes to "ios-dev" only build
+# Pushes to "ios" update the ios-latest release, marked as the Latest release
+# and put at the top of the AltStore / SideStore source: every new build goes
+# to everyone (the owner's call, Dec 2026). A numbered release is Latest until
+# the next push takes it back. Pushes to "ios-dev" only build
 # (a compile check for work in progress). Other branches don't start a run. A manual run with "release" publishes
 # that tag:
 #   gh workflow run ios.yml --ref ios -f release=ios-v0.1
@@ -181,11 +184,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # ios-latest and the source it feeds are updated one run at a time
+    concurrency:
+      group: ${{ inputs.release != '' && format('publish-{0}', inputs.release) || 'publish-ios-latest' }}
+      cancel-in-progress: false
     steps:
-    # Release runs only: the notes from the run's commit, for the release text.
-    # Kept first, as checkout empties the folder it checks out into.
+    # The notes from the run's commit, for the release text (release runs), and
+    # the source script (every run). Kept first, as checkout empties the folder
+    # it checks out into.
     - name: Get release notes
-      if: env.RELEASE_TAG != ''
       uses: actions/checkout@v4
       with:
         sparse-checkout: |
@@ -205,15 +212,62 @@ jobs:
       uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
       with:
         tag_name: ios-latest
+        target_commitish: ${{ github.sha }}
         name: iOS latest build
-        prerelease: true
-        make_latest: false
+        prerelease: false
+        make_latest: true
         body: |
           Build ${{ github.run_number }} · ${{ needs.build.outputs.build_date }}
-          Development builds, rebuilt after every push to the `ios` branch (run ${{ github.run_number }}, commit ${{ github.sha }}). They may not have been tried yet. For the latest release and how to install it, see ${{ github.server_url }}/${{ github.repository }}/releases/latest
+          The newest build, rebuilt after every push to the `ios` branch (run ${{ github.run_number }}, commit ${{ github.sha }}). Full guide: ${{ github.server_url }}/${{ github.repository }}/blob/ios/ios/RELEASE_NOTES.md
           Sideload postal-ios.ipa, then copy the res folder of your own POSTAL: Classic and Uncut (GOG) into Files > On My iPhone > POSTAL.
           Multiplayer (same Wi-Fi: START > MULTIPLAYER > HOST GAME or JOIN GAME) is new and hasn't been tried on iPhones yet. Please open an issue and say how it went.
         files: out/*.ipa
+
+    # The same runs: the AltStore / SideStore source gets this build at the
+    # top, downloading from ios-latest (version and build number: the run's,
+    # rising; size, SHA-256, date), committed to ios with GITHUB_TOKEN
+    # ([skip ci]; such a push starts no run). continue-on-error: the release
+    # itself is already out.
+    - name: Add this build to the AltStore / SideStore source
+      if: env.RELEASE_TAG == ''
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SOURCE_BRANCH: ios
+        BUILD: ${{ github.run_number }}
+        BUILD_DATE: ${{ needs.build.outputs.build_date }}
+      run: |
+        set -euo pipefail
+        trap 'echo "::warning::The AltStore / SideStore source was not updated for build ${BUILD}."' ERR
+        SRC="$RUNNER_TEMP/altstore-source"
+        rm -rf "$SRC"
+        git clone --quiet --depth 1 --branch "$SOURCE_BRANCH" \
+          "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SRC"
+        git -C "$SRC" config user.name "github-actions[bot]"
+        git -C "$SRC" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        ARGS=()
+        for ipa in $RELEASE_IPAS; do ARGS+=(--ipa "out/$ipa"); done
+        DESC=$(printf 'Build %s · %s: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/%s/blob/%s/ios/RELEASE_NOTES.md' "$BUILD" "$BUILD_DATE" "$GITHUB_REPOSITORY" "$SOURCE_BRANCH")
+        for attempt in 1 2 3; do
+          python3 -I ios/update_altstore_source.py \
+            --source "$SRC/ios/altstore-source.json" \
+            --tag ios-latest --description "$DESC" "${ARGS[@]}"
+          if git -C "$SRC" diff --quiet; then
+            echo "The source already has build ${BUILD}"
+            break
+          fi
+          git -C "$SRC" commit --quiet -am "iOS: build ${BUILD} in the AltStore / SideStore source [skip ci]"
+          if git -C "$SRC" push --quiet origin "HEAD:${SOURCE_BRANCH}"; then
+            echo "Added build ${BUILD} to the source on ${SOURCE_BRANCH}"
+            break
+          fi
+          if [ "$attempt" = 3 ]; then
+            false # gives up (the warning above)
+          fi
+          git -C "$SRC" fetch --quiet --depth 1 origin "$SOURCE_BRANCH"
+          git -C "$SRC" reset --quiet --hard FETCH_HEAD
+        done
+        rm -rf "$SRC"
 
     # Release runs: only the games in RELEASE_IPAS, the title and whether it's
     # a prerelease (a '-' in the version, after the "ios-").
