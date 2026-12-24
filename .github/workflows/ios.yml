@@ -212,10 +212,16 @@ jobs:
     # was first made at (May 2025, no iPhone port). Moved here to the commit
     # this run built, never back to an older one (runs can publish out of
     # order). If GitHub refuses the move (the token can't update a ref whose
-    # new commit changes .github/workflows), the tag is deleted and the
-    # release, a draft without it, is published again with its tag made at
-    # this commit, the way the release API made the first one; the release,
-    # its id and its files stay. continue-on-error: the build still goes out.
+    # new commit changes .github/workflows), the release API makes the tag
+    # instead, the way it made the first one, in an order that never leaves
+    # the release without a tag (a published release whose tag is deleted
+    # turns into a draft): the release is first put on a new tag made at this
+    # commit (refused: nothing has changed, the tag stays where it was); only
+    # then is the old ios-latest deleted and the release put back on
+    # ios-latest, made at this commit, and the new tag deleted. If that part
+    # is refused, the old tag and the release are put back as they were. The
+    # release, its id and its files stay. continue-on-error: the build still
+    # goes out. One run at a time (the job's concurrency group).
     - name: Move the ios-latest tag to this commit
       if: env.RELEASE_TAG == ''
       continue-on-error: true
@@ -223,7 +229,8 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        trap 'echo "::warning::The ios-latest tag was not moved to ${GITHUB_SHA}: the release has older Source code than this build."' ERR
+        WARN="The ios-latest tag was not moved to ${GITHUB_SHA}: the release has older Source code than this build."
+        trap 'echo "::warning::$WARN"' ERR
         API="repos/${GITHUB_REPOSITORY}"
         REF=$(gh api "$API/git/ref/tags/ios-latest" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
         if [ -z "$REF" ]; then
@@ -249,12 +256,39 @@ jobs:
         fi
         echo "Moving the tag was refused: making it again through the release"
         ID=$(gh api "$API/releases/tags/ios-latest" --jq .id)
-        gh api -X DELETE "$API/git/refs/tags/ios-latest"
-        gh api -X PATCH "$API/releases/$ID" -f tag_name=ios-latest \
-          -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true > /dev/null
-        NEW=$(gh api "$API/git/ref/tags/ios-latest" --jq .object.sha)
-        test "$NEW" = "$GITHUB_SHA"
-        echo "Made ios-latest again at ${GITHUB_SHA} (it was on ${OLD})"
+        TMP="ios-latest-moving-${GITHUB_RUN_ID}"
+        # 1. The release onto a new tag at this commit; ios-latest untouched.
+        if ! gh api -X PATCH "$API/releases/$ID" -f tag_name="$TMP" \
+            -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true > /dev/null; then
+          echo "::warning::$WARN (the release API refused too; nothing was changed)"
+          exit 0
+        fi
+        # 2. The old tag deleted (the release no longer uses it, so it stays
+        # published), the release back on ios-latest made at this commit.
+        if gh api -X DELETE "$API/git/refs/tags/ios-latest" \
+            && gh api -X PATCH "$API/releases/$ID" -f tag_name=ios-latest \
+              -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true > /dev/null \
+            && [ "$(gh api "$API/git/ref/tags/ios-latest" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+          echo "Made ios-latest again at ${GITHUB_SHA} (it was on ${OLD})"
+          gh api -X DELETE "$API/git/refs/tags/$TMP" \
+            || echo "::warning::The tag $TMP was left over: it can be deleted"
+          exit 0
+        fi
+        # 3. Refused part way: the old tag and the release put back.
+        echo "Making ios-latest at ${GITHUB_SHA} was refused: putting it back on ${OLD}"
+        if [ -z "$(gh api "$API/git/ref/tags/ios-latest" --jq .object.sha 2>/dev/null || true)" ]; then
+          gh api -X POST "$API/git/refs" -f ref=refs/tags/ios-latest -f sha="$OLD" > /dev/null || true
+        fi
+        gh api -X PATCH "$API/releases/$ID" -f tag_name=ios-latest -f target_commitish="$OLD" \
+          -F draft=false -f make_latest=true > /dev/null || true
+        TAG=$(gh api "$API/releases/$ID" --jq .tag_name 2>/dev/null || true)
+        if [ "$TAG" = ios-latest ]; then
+          gh api -X DELETE "$API/git/refs/tags/$TMP" \
+            || echo "::warning::The tag $TMP was left over: it can be deleted"
+          echo "::warning::$WARN"
+        else
+          echo "::warning::The ios-latest release could not be put back on its tag (it is on ${TAG:-unknown}): check the releases page"
+        fi
 
     # Pushes and ordinary manual runs; a release run leaves ios-latest alone.
     - name: Publish to "ios-latest" release
