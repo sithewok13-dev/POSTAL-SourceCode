@@ -20,7 +20,7 @@ You need an iPhone or iPad with iOS 15 or newer. The app isn't on the App Store,
 
 Then open the app once. It says the game files are missing and makes its folder. In the Files app, copy the `res` folder from your POSTAL install into **On My iPhone > POSTAL**, and open the app again.
 
-AltStore here means AltStore Classic; AltStore PAL can't install it. The newest test build is on the [releases page](https://github.com/sithewok13-dev/POSTAL-SourceCode/releases).
+AltStore here means AltStore Classic; AltStore PAL can't install it. The newest build, rebuilt after every change and the one the source installs, is on the [releases page](https://github.com/sithewok13-dev/POSTAL-SourceCode/releases).
 
 ## Cool features
 

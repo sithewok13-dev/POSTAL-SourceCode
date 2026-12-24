@@ -119,7 +119,7 @@ health armor      weapon ammo
 6. **Updating** keeps your files and saves, as long as you update with the same tool and Apple ID you installed with.
 7. **Saves** are in Files > On My iPhone > POSTAL > `savegame`. Copy that folder somewhere safe before you delete or reinstall the app: deleting the app deletes its folder.
 
-Found a bug? Please report it here, not to Running With Scissors, and say you're on **ios-v0.1** (the app shows its version under the open MENU tray: v0.1 and the build number, for example v0.1.52): https://github.com/sithewok13-dev/POSTAL-SourceCode/issues
+Found a bug? Please report it here, not to Running With Scissors, and say which build you're on (the app shows its version under the open MENU tray: v0.1 and the build number, for example v0.1.52): https://github.com/sithewok13-dev/POSTAL-SourceCode/issues
 
 ---
 
