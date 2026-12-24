@@ -206,6 +206,56 @@ jobs:
         path: out
         merge-multiple: true
 
+    # The release's "Source code" downloads are its tag's, and publishing
+    # doesn't move a tag that is already there (target_commitish below is only
+    # used when the tag is made): ios-latest stayed on the upstream commit it
+    # was first made at (May 2025, no iPhone port). Moved here to the commit
+    # this run built, never back to an older one (runs can publish out of
+    # order). If GitHub refuses the move (the token can't update a ref whose
+    # new commit changes .github/workflows), the tag is deleted and the
+    # release, a draft without it, is published again with its tag made at
+    # this commit, the way the release API made the first one; the release,
+    # its id and its files stay. continue-on-error: the build still goes out.
+    - name: Move the ios-latest tag to this commit
+      if: env.RELEASE_TAG == ''
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        trap 'echo "::warning::The ios-latest tag was not moved to ${GITHUB_SHA}: the release has older Source code than this build."' ERR
+        API="repos/${GITHUB_REPOSITORY}"
+        REF=$(gh api "$API/git/ref/tags/ios-latest" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)
+        if [ -z "$REF" ]; then
+          echo "No ios-latest tag yet: the next step makes it at ${GITHUB_SHA}"
+          exit 0
+        fi
+        OLD=${REF#* }
+        if [ "${REF%% *}" = tag ]; then
+          OLD=$(gh api "$API/git/tags/$OLD" --jq .object.sha)
+        fi
+        if [ "$OLD" = "$GITHUB_SHA" ]; then
+          echo "ios-latest is already on ${GITHUB_SHA}"
+          exit 0
+        fi
+        STATUS=$(gh api "$API/compare/${OLD}...${GITHUB_SHA}" --jq .status 2>/dev/null || echo unknown)
+        if [ "$STATUS" = behind ]; then
+          echo "ios-latest is on ${OLD}, newer than ${GITHUB_SHA}: left there"
+          exit 0
+        fi
+        if gh api -X PATCH "$API/git/refs/tags/ios-latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null; then
+          echo "Moved ios-latest from ${OLD} to ${GITHUB_SHA}"
+          exit 0
+        fi
+        echo "Moving the tag was refused: making it again through the release"
+        ID=$(gh api "$API/releases/tags/ios-latest" --jq .id)
+        gh api -X DELETE "$API/git/refs/tags/ios-latest"
+        gh api -X PATCH "$API/releases/$ID" -f tag_name=ios-latest \
+          -f target_commitish="$GITHUB_SHA" -F draft=false -f make_latest=true > /dev/null
+        NEW=$(gh api "$API/git/ref/tags/ios-latest" --jq .object.sha)
+        test "$NEW" = "$GITHUB_SHA"
+        echo "Made ios-latest again at ${GITHUB_SHA} (it was on ${OLD})"
+
     # Pushes and ordinary manual runs; a release run leaves ios-latest alone.
     - name: Publish to "ios-latest" release
       if: env.RELEASE_TAG == ''
