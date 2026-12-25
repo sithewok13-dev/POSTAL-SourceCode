@@ -35,6 +35,9 @@
 #if PLATFORM_IOS || defined(POSTAL_RIG)
 #include "IOSGame.h"  // Added: iOS
 #endif
+#if PLATFORM_IOS
+#include "IOSSupport.h"  // Added: iOS: IOSSupport_WaitRunLoop
+#endif
 
 extern SDL_Window *sdlWindow;
 static char *sdlAppName;
@@ -891,7 +894,11 @@ extern void rspPresentFrame(void)
     {
         const Uint32 elapsed = (now - lastframeticks);
         if (elapsed <= 5)  // going WAY too fast, maybe OpenGL (and/or no vsync)?
+#if PLATFORM_IOS
+            IOSSupport_WaitRunLoop(16 - elapsed);  // Added: iOS: in the run loop, so touches come through
+#else
             SDL_Delay(16 - elapsed);  // try to get closer to 60fps.
+#endif
     }
 
     lastframeticks = now;

@@ -17,6 +17,10 @@ int IOSSupport_PrepareData(void);
 // Screen shape for the game's widescreen mode: width / height in landscape.
 double IOSSupport_ScreenAspect(void);
 
+// Waits about ms milliseconds on the main thread in its run loop, not asleep: a main
+// thread that sleeps (SDL_Delay) never looks idle to UIKit, which then holds touches back.
+void IOSSupport_WaitRunLoop(unsigned int ms);
+
 #ifdef __cplusplus
 }
 #endif

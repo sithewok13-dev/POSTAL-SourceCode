@@ -6,6 +6,19 @@
 
 static char s_docs[1024];
 
+void IOSSupport_WaitRunLoop(unsigned int ms)
+{
+    const Uint32 until = SDL_GetTicks() + ms;
+    for (;;) {
+        const Sint32 left = (Sint32)(until - SDL_GetTicks());
+        if (left <= 0) break;
+        if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, left / 1000.0, true) == kCFRunLoopRunFinished) {
+            SDL_Delay((Uint32)left);  // (no sources to wait on: nothing to hold back)
+            break;
+        }
+    }
+}
+
 const char *IOSSupport_DocumentsDir(void)
 {
     if (!s_docs[0]) {

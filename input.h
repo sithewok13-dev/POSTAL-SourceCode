@@ -234,8 +234,8 @@
 #define INPUT_IOS_MOVE			0x0000040000000000ULL	// the move stick is pushed
 #define INPUT_IOS_MOVE_ANGLE_BIT	43						// 9 bits: 0..511 = 0..360 degrees
 #define INPUT_IOS_MOVE_VEL_BIT	52						// 2 bits: push 1..4 quarters
-#define INPUT_IOS_AIM			0x0080000000000000ULL	// the aim stick is held
-#define INPUT_IOS_AIM_ANGLE_BIT	56						// 9 bits: 0..511 = 0..360 degrees
+#define INPUT_IOS_AIM			0x0040000000000000ULL	// the aim stick is held (bit 54)
+#define INPUT_IOS_AIM_ANGLE_BIT	55						// 9 bits (55-63): 0..511 = 0..360 degrees
 #define INPUT_IOS_STICKS_MASK	0xFFFFFC0000000000ULL
 
 inline U64 InputIOSAngleBits(double dDeg)
