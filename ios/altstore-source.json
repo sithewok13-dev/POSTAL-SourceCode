@@ -40,14 +40,14 @@
       ],
       "versions": [
         {
-          "version": "0.1.57",
-          "buildVersion": "57",
-          "marketingVersion": "build 57",
-          "date": "2026-12-24T21:04:46Z",
-          "localizedDescription": "Build 57 · 2026-12-24: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
+          "version": "0.1.59",
+          "buildVersion": "59",
+          "marketingVersion": "build 59",
+          "date": "2026-12-25T17:12:14Z",
+          "localizedDescription": "Build 59 · 2026-12-25: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
           "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
-          "size": 1192996,
-          "sha256": "db95e9159518e4b0b0038927308ed07707a71b427a11c87dae4d1e3dc721a482",
+          "size": 1193645,
+          "sha256": "c02d3e77bdfae2d37d4bb4b58a1fdc84e19a741d769580da144c7c147ad2a9af",
           "minOSVersion": "15.0"
         },
         {
@@ -68,11 +68,11 @@
           "NSPhotoLibraryAddUsageDescription": "CAMERA saves your photos of the game to your photo library."
         }
       },
-      "version": "0.1.57",
-      "versionDate": "2026-12-24T21:04:46Z",
-      "versionDescription": "Build 57 · 2026-12-24: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
+      "version": "0.1.59",
+      "versionDate": "2026-12-25T17:12:14Z",
+      "versionDescription": "Build 59 · 2026-12-25: the newest build, rebuilt on every change.\n\nFull guide: https://github.com/sithewok13-dev/POSTAL-SourceCode/blob/ios/ios/RELEASE_NOTES.md",
       "downloadURL": "https://github.com/sithewok13-dev/POSTAL-SourceCode/releases/download/ios-latest/postal-ios.ipa",
-      "size": 1192996
+      "size": 1193645
     }
   ],
   "news": []
